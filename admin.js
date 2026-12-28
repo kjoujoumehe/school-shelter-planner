@@ -1,0 +1,45 @@
+// Admin interface: people, roles, sign-in links and activity. The server refuses all of this to other roles.
+(() => {
+  const S = window.SHELTER, $ = (i) => document.getElementById(i), esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+  const ROLE = { admin: 'Administrator', planner: 'Planner', viewer: 'Viewer' }, when = (d) => new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  let users = [], tt;
+  const toast = (m, bad) => { $('toast').textContent = m; $('toast').className = bad ? 'bad on' : 'on'; clearTimeout(tt); tt = setTimeout(() => { $('toast').className = ''; }, 4500); };
+  function draw() {
+    $('ub').innerHTML = users.map((u) => {
+      const me = u.id === S.user.id, st = !u.active ? '<b class="r">Removed</b>' : u.ready ? '<b class="g">Active</b>' : u.invited ? `Waiting for them to open the link<small>Expires ${esc(when(u.invited))}</small>` : '<b class="r">Needs a new link</b>';
+      return `<tr data-id="${esc(u.id)}"><td><b>${esc(u.name)}</b>${me ? ' (you)' : ''}<small>${esc(u.email)}</small></td><td>${me ? ROLE[u.role] : `<select aria-label="Role of ${esc(u.name)}">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</td><td>${st}</td><td><span class="btn">${me ? '' : `${u.active ? `<button data-a="link">${u.ready ? 'Reset password' : 'New link'}</button><button data-a="off">Remove access</button>` : '<button data-a="on">Restore access</button>'}`}</span></td></tr>`;
+    }).join('');
+  }
+  function showLink(t, name) { $('lt').textContent = `Sign-in link for ${name}:`; $('lu').value = new URL('index.html#invite=' + t, location.href).href; $('link').hidden = false; $('lu').focus(); $('lu').select(); }
+  async function load() {
+    try {
+      const [st, us, ac] = await Promise.all([S.api('/state'), S.api('/admin/users'), S.api('/admin/activity')]); users = us.users; draw();
+      $('kpi').innerHTML = [['Activated plans', st.plans.length], ['Saved plans', st.saved.length], ['People with access', users.filter((u) => u.active && u.ready).length], ['Links not used yet', users.filter((u) => u.active && !u.ready).length]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+      $('act').innerHTML = ac.activity.map((a) => `<li><time datetime="${esc(a.at)}">${esc(when(a.at))}</time><span>${esc(a.what)}</span></li>`).join('') || '<li>No activity yet.</li>';
+    } catch (e) { toast(S.say(e, 'The admin page could not be loaded. Try again.'), 1); }
+  }
+  async function update(body, done) {
+    try { const r = await S.api('/admin/users/update', body); users = r.users; const u = users.find((x) => x.id === body.id); if (r.invite) showLink(r.invite, u.name); toast(done(u)); load(); } catch (e) { toast(S.say(e), 1); draw(); }
+  }
+  $('ub').onchange = (e) => { const id = e.target.closest('tr').dataset.id; update({ id, role: e.target.value }, (u) => `${u.name} is now ${ROLE[u.role].toLowerCase()}.`); };
+  $('ub').onclick = (e) => {
+    const b = e.target.closest('[data-a]'); if (!b) return; const id = b.closest('tr').dataset.id, a = b.dataset.a, was = b.textContent;
+    if (a !== 'on' && !(a === 'link' && was === 'New link') && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = a === 'off' ? 'Remove? Tap again' : 'Reset? Tap again'; setTimeout(() => { b.dataset.sure = ''; b.textContent = was; }, 4000); return; }
+    b.disabled = true;
+    if (a === 'link') update({ id, invite: true }, (u) => `New link made for ${u.name}. The old password no longer works.`);
+    else update({ id, active: a === 'on' }, (u) => (u.active ? `${u.name} has access again.` : `${u.name} no longer has access.`));
+  };
+  $('add').onsubmit = async (e) => {
+    e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
+    try { const name = $('an').value.trim(), r = await S.api('/admin/users', { name, email: $('ae').value, role: $('ar').value }); users = r.users; e.target.reset(); showLink(r.invite, name); load(); } catch (x) { toast(S.say(x), 1); } b.disabled = false;
+  };
+  $('lc').onclick = async () => { try { await navigator.clipboard.writeText($('lu').value); $('lc').textContent = 'Copied'; } catch { $('lu').select(); $('lc').textContent = 'Press Ctrl+C'; } setTimeout(() => { $('lc').textContent = 'Copy link'; }, 1800); };
+  $('out').onclick = S.signOut;
+  function start(u) { if (u.role !== 'admin') { location.replace('index.html'); return; } $('meName').textContent = `${u.name}, ${ROLE[u.role]}`; document.body.classList.remove('locked'); load(); }
+  const submit = (form, go) => form.addEventListener('submit', async (e) => { e.preventDefault(); const b = form.querySelector('button'); b.disabled = true; $('gerr').textContent = ''; try { start(await go()); } catch (x) { $('gerr').textContent = S.say(x); } b.disabled = false; });
+  submit($('gin'), () => S.login($('ge').value, $('gp').value));
+  submit($('gset'), () => S.setup({ key: $('sk').value, name: $('sn').value, email: $('se').value, password: $('sp').value }));
+  (async () => {
+    try { const u = await S.resume(); if (u) return start(u); if ((await S.api('/setup')).needed) { $('gt').textContent = 'Set up the planner'; $('gin').hidden = true; $('gset').hidden = false; } } catch (e) { $('gerr').textContent = S.say(e); }
+  })();
+})();

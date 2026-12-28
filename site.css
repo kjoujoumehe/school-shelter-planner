@@ -1,0 +1,14 @@
+/* Sign-in, roles and admin pages. The planner's own styles are in index.html. */
+.locked>*:not(#gate){display:none!important}body:not(.locked) #gate{display:none}
+#gate{min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:var(--deep)}
+.gbox{width:100%;max-width:400px;background:var(--bg);border-radius:6px;padding:28px 24px}.gbrand{font-weight:600;margin-bottom:14px}.gbox h1{margin-bottom:6px}
+.gbox form,dialog form{display:grid;gap:14px;margin:18px 0 10px}.gbox label,dialog label{display:grid;gap:4px;font-size:14px;font-weight:600}.gbox input,dialog input{width:100%;font-weight:400}
+.gbox .r:empty,dialog .r:empty{display:none}.gbox .r{margin-bottom:10px;font-weight:500}
+button.go,a.go{background:light-dark(#103c4c,#ffd84a);color:light-dark(#fff,#0e2a35);border-color:transparent}.gbox button.go{justify-content:center}
+#me{margin-inline-start:auto;display:flex;align-items:center;gap:14px;font-size:14px;color:var(--onm)}#me a{color:var(--key);font-weight:600;display:inline-flex;align-items:center;min-height:44px}#me button{background:none;border:0;color:var(--on);padding:0;font-size:14px}
+#vo{background:var(--key);color:#0e2a35;padding:10px 20px;font-size:15px}
+.role-viewer [data-need=plan]{display:none!important}
+dialog{border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:min(440px,calc(100vw - 32px));padding:24px}dialog::backdrop{background:#09242fb3}dialog form{margin:0}
+select:disabled{opacity:1;color:var(--mute);appearance:none;border-color:transparent;padding:0;background:none}
+#me a,#me button{white-space:nowrap;flex:none}#me #meName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:600px){nav{flex-wrap:wrap;overflow:visible}#me{width:100%;margin:0;justify-content:flex-end;order:-1;border-bottom:1px solid var(--dl);min-height:44px}#me #meName{margin-inline-end:auto}}
