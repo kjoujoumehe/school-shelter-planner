@@ -10,7 +10,15 @@
       return `<tr data-id="${esc(u.id)}"><td><b>${esc(u.name)}</b>${me ? ' (you)' : ''}<small>${esc(u.email)}</small></td><td>${me ? ROLE[u.role] : `<select aria-label="Role of ${esc(u.name)}">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</td><td>${st}</td><td><span class="btn">${me ? '' : `${u.active ? `<button data-a="link">${u.ready ? 'Reset password' : 'New link'}</button><button data-a="off">Remove access</button>` : '<button data-a="on">Restore access</button>'}`}</span></td></tr>`;
     }).join('');
   }
-  function showLink(t, name) { $('lt').textContent = `Sign-in link for ${name}:`; $('lu').value = new URL('index.html#invite=' + t, location.href).href; $('link').hidden = false; $('lu').focus(); $('lu').select(); }
+  const MAY = { admin: 'You can plan, activate plans, and manage people and roles.', planner: 'You can design, save and activate plans.', viewer: 'You can design plans and watch how people and students move. Your designs are not saved.' };
+  let message = '';
+  function showLink(t, u) {
+    const site = new URL('index.html', location.href).href, link = `${site}#invite=${t}`;
+    message = [`Hello ${u.name},`, '', `You are invited to the School shelter planner as ${u.role === 'admin' ? 'an administrator' : 'a ' + u.role}. ${MAY[u.role]}`, '', 'Open this personal link to choose your password:', link, '', `The link works once${u.invited ? ` and expires on ${new Date(u.invited).toLocaleDateString('en-GB', { dateStyle: 'long' })}` : ''}. Please do not forward it.`, '', `After that, sign in at ${site.replace(/index\.html$/, '')} with ${u.email}.`].join('\n');
+    $('lt').textContent = `Sign-in link for ${u.name}:`; $('lu').value = link;
+    $('lm').href = `mailto:${encodeURIComponent(u.email).replace('%40', '@')}?subject=${encodeURIComponent('Your access to the School shelter planner')}&body=${encodeURIComponent(message.replace(/\n/g, '\r\n'))}`;
+    $('link').hidden = false; $('lu').focus(); $('lu').select();
+  }
   async function load() {
     try {
       const [st, us, ac] = await Promise.all([S.api('/state'), S.api('/admin/users'), S.api('/admin/activity')]); users = us.users; draw();
@@ -19,7 +27,7 @@
     } catch (e) { toast(S.say(e, 'The admin page could not be loaded. Try again.'), 1); }
   }
   async function update(body, done) {
-    try { const r = await S.api('/admin/users/update', body); users = r.users; const u = users.find((x) => x.id === body.id); if (r.invite) showLink(r.invite, u.name); toast(done(u)); load(); } catch (e) { toast(S.say(e), 1); draw(); }
+    try { const r = await S.api('/admin/users/update', body); users = r.users; const u = users.find((x) => x.id === body.id); if (r.invite) showLink(r.invite, u); toast(done(u)); load(); } catch (e) { toast(S.say(e), 1); draw(); }
   }
   $('ub').onchange = (e) => { const id = e.target.closest('tr').dataset.id; update({ id, role: e.target.value }, (u) => `${u.name} is now ${ROLE[u.role].toLowerCase()}.`); };
   $('ub').onclick = (e) => {
@@ -31,9 +39,10 @@
   };
   $('add').onsubmit = async (e) => {
     e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
-    try { const name = $('an').value.trim(), r = await S.api('/admin/users', { name, email: $('ae').value, role: $('ar').value }); users = r.users; e.target.reset(); showLink(r.invite, name); load(); } catch (x) { toast(S.say(x), 1); } b.disabled = false;
+    try { const name = $('an').value.trim(), mail = $('ae').value.trim().toLowerCase(), r = await S.api('/admin/users', { name, email: mail, role: $('ar').value }); users = r.users; e.target.reset(); showLink(r.invite, users.find((u) => u.email === mail)); load(); } catch (x) { toast(S.say(x), 1); } b.disabled = false;
   };
   $('lc').onclick = async () => { try { await navigator.clipboard.writeText($('lu').value); $('lc').textContent = 'Copied'; } catch { $('lu').select(); $('lc').textContent = 'Press Ctrl+C'; } setTimeout(() => { $('lc').textContent = 'Copy link'; }, 1800); };
+  $('lw').onclick = async () => { try { await navigator.clipboard.writeText(message); $('lw').textContent = 'Copied'; } catch { $('lw').textContent = 'Could not copy'; } setTimeout(() => { $('lw').textContent = 'Copy message'; }, 1800); };
   $('out').onclick = S.signOut;
   function start(u) { if (u.role !== 'admin') { location.replace('index.html'); return; } $('meName').textContent = `${u.name}, ${ROLE[u.role]}`; document.body.classList.remove('locked'); load(); }
   const submit = (form, go) => form.addEventListener('submit', async (e) => { e.preventDefault(); const b = form.querySelector('button'); b.disabled = true; $('gerr').textContent = ''; try { start(await go()); } catch (x) { $('gerr').textContent = S.say(x); } b.disabled = false; });
