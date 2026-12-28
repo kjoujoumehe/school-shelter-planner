@@ -7,7 +7,9 @@
 button.go,a.go{background:light-dark(#103c4c,#ffd84a);color:light-dark(#fff,#0e2a35);border-color:transparent}.gbox button.go{justify-content:center}
 #me{margin-inline-start:auto;display:flex;align-items:center;gap:14px;font-size:14px;color:var(--onm)}#me a{color:var(--key);font-weight:600;display:inline-flex;align-items:center;min-height:44px}#me button{background:none;border:0;color:var(--on);padding:0;font-size:14px}
 #vo{background:var(--key);color:#0e2a35;padding:10px 20px;font-size:15px}
-.role-viewer [data-need=plan]{display:none!important}
+.role-viewer [data-need=plan],body:not(.role-admin) [data-need=admin]{display:none!important}
+#editing{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:var(--field);border-radius:6px;padding:10px 14px;margin-top:12px}
+dialog textarea{width:100%;font:inherit;font-weight:400;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;resize:vertical}dialog p{margin-bottom:0}
 dialog{border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:min(440px,calc(100vw - 32px));padding:24px}dialog::backdrop{background:#09242fb3}dialog form{margin:0}
 select:disabled{opacity:1;color:var(--mute);appearance:none;border-color:transparent;padding:0;background:none}
 #me a,#me button{white-space:nowrap;flex:none}#me #meName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

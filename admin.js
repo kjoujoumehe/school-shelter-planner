@@ -10,7 +10,7 @@
       return `<tr data-id="${esc(u.id)}"><td><b>${esc(u.name)}</b>${me ? ' (you)' : ''}<small>${esc(u.email)}</small></td><td>${me ? ROLE[u.role] : `<select aria-label="Role of ${esc(u.name)}">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</td><td>${st}</td><td><span class="btn">${me ? '' : `${u.active ? `<button data-a="link">${u.ready ? 'Reset password' : 'New link'}</button><button data-a="off">Remove access</button>` : '<button data-a="on">Restore access</button>'}`}</span></td></tr>`;
     }).join('');
   }
-  const MAY = { admin: 'You can plan, activate plans, and manage people and roles.', planner: 'You can design, save and activate plans.', viewer: 'You can design plans and watch how people and students move. Your designs are not saved.' };
+  const MAY = { admin: 'You can design plans, approve drafts, activate plans, and manage people and roles.', planner: 'You can design plans and save a draft for the administrator to approve.', viewer: 'You can design plans, see approved plans and watch how people and students move. Your designs are not saved.' };
   let message = '';
   function showLink(t, u) {
     const site = new URL('index.html', location.href).href, link = `${site}#invite=${t}`;
@@ -22,7 +22,7 @@
   async function load() {
     try {
       const [st, us, ac] = await Promise.all([S.api('/state'), S.api('/admin/users'), S.api('/admin/activity')]); users = us.users; draw();
-      $('kpi').innerHTML = [['Activated plans', st.plans.length], ['Saved plans', st.saved.length], ['People with access', users.filter((u) => u.active && u.ready).length], ['Links not used yet', users.filter((u) => u.active && !u.ready).length]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+      $('kpi').innerHTML = [['Activated plans', st.plans.length], ['Drafts waiting', st.draft && st.draft.status === 'waiting' ? 1 : 0], ['People with access', users.filter((u) => u.active && u.ready).length], ['Links not used yet', users.filter((u) => u.active && !u.ready).length]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
       $('act').innerHTML = ac.activity.map((a) => `<li><time datetime="${esc(a.at)}">${esc(when(a.at))}</time><span>${esc(a.what)}</span></li>`).join('') || '<li>No activity yet.</li>';
     } catch (e) { toast(S.say(e, 'The admin page could not be loaded. Try again.'), 1); }
   }
