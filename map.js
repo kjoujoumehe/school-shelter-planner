@@ -291,10 +291,12 @@ function ClusterMap(box,ground,on={}){
  // caza names, for the places where there is no room for anything more exact
  function cazaNames(skip,marks){
   const G=new Map;for(const v of V)if(v.cz&&!skip.has(v.cz)){const g=G.get(v.cz)||G.set(v.cz,[0,0,0]).get(v.cz),a=v.a||.1;g[0]+=v.c[0]*a;g[1]+=v.c[1]*a;g[2]+=a}
-  // biggest first. Of a few places near the middle, the one over the fewest schools
-  for(const[n,g]of[...G].sort((a,b)=>b[1][2]-a[1][2])){
+  // Beirut, then biggest first. Of a few places near the middle, the one over the fewest schools.
+  // A name never moves more than 5 km from its real place: with no room there, it is left out
+  const far=Math.min(28,5*cam.z);
+  for(const[n,g]of[...G].sort((a,b)=>(b[0]==='Beirut')-(a[0]==='Beirut')||b[1][2]-a[1][2])){
    const[x,y]=toScreen([g[0]/g[2],g[1]/g[2]]),w=width(n,BOLD)/2;if(x<0||x>W||y<0||y>H)continue;
-   const spots=[0,-14,14,-28,28].map(dy=>({dy,n:marks.filter(m=>Math.abs(m.x-x)<w&&Math.abs(m.y-(y+dy-4))<9).length})).sort((a,b)=>a.n-b.n);
+   const spots=[0,-far/2,far/2,-far,far].map(dy=>({dy,n:marks.filter(m=>Math.abs(m.x-x)<w&&Math.abs(m.y-(y+dy-4))<9).length})).sort((a,b)=>a.n-b.n);
    for(const s of spots)if(label(n,x,y+s.dy,BOLD,col.ink,col.land))break}}
  // names that lie under the school marks
  function names(z,seen){
