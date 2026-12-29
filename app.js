@@ -11,7 +11,9 @@
     $('meName').textContent = `${u.name}, ${ROLE[u.role]}`; $('toAdmin').hidden = u.role !== 'admin'; $('vo').hidden = u.role !== 'viewer'; $('wait').hidden = false;
     if (u.role === 'viewer' && location.hash === '#draft') location.hash = 'plan';
     const fail = () => { $('wait').textContent = 'The planner did not load. Reload the page.'; };
-    S.api('/guide').then((g) => { S.guide = g; const s = document.createElement('script'); s.src = 'planner.js?v=17'; s.onerror = fail; document.body.append(s); }).catch(fail);
+    // asked for at once, so that the planner does not wait for one after the other
+    S.schools = S.api('/schools'); S.schools.catch(() => {});
+    S.api('/guide').then((g) => { S.guide = g; const s = document.createElement('script'); s.src = 'planner.js?v=18'; s.onerror = fail; document.body.append(s); }).catch(fail);
   }
   const submit = (form, go) => form.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = form.querySelector('button'); b.disabled = true; err('');
@@ -22,10 +24,12 @@
   const say = S.say; S.say = (e, o) => (e && e.code === 'match' ? 'The two passwords are not the same.' : say(e, o));
   $('out').onclick = S.signOut;
   (async () => {
+    const early = () => ClusterMap.load().catch(() => {}); // the map can come while the person types
     if (invite) {
+      early();
       try { const { user } = await S.api('/invite', { invite }); $('gt').textContent = `Welcome, ${user.name}`; $('gn').textContent = `Choose a password for ${user.email}. Your role is ${ROLE[user.role].toLowerCase()}.`; $('gne').value = user.email; $('gin').hidden = true; $('ghelp').hidden = true; $('gnew').hidden = false; $('g1').focus(); } catch (e) { err(S.say(e)); }
       return;
     }
-    try { const u = await S.resume(); if (u) start(u); } catch (e) { err(S.say(e)); }
+    try { const u = await S.resume(); if (u) start(u); else early(); } catch (e) { err(S.say(e)); }
   })();
 })();

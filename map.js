@@ -6,7 +6,22 @@
 // lon, lat -> km (x east, y south)
 const P=s=>[(s.x-35.4)*92.6,-(s.y-33.7)*110.9];
 
-// villages.json -> real outlines as Path2D in km, biggest first
+// The village borders. In the file each point is written as the step from the point before it, which makes it much smaller.
+// The browser keeps the file until its name changes: after a change of the borders, give the file the next number.
+const loads=new Map;
+function load(url){
+ const unpack=json=>{for(const v of json)for(const r of v.g)for(let i=2;i<r.length;i++)r[i]+=r[i-2];return json};
+ const get=async()=>{
+  let kept=null;
+  try{kept=await caches.open('shelter-map');const hit=await kept.match(url);if(hit)return unpack(await hit.json())}catch{}
+  const r=await fetch(url);if(!r.ok)throw new Error('borders '+r.status);
+  const copy=r.clone(),json=unpack(await r.json());
+  try{for(const k of await kept.keys())await kept.delete(k);await kept.put(url,copy)}catch{}
+  return json};
+ if(!loads.has(url))loads.set(url,get().catch(e=>{loads.delete(url);throw e}));
+ return loads.get(url)}
+
+// village borders -> real outlines as Path2D in km, biggest first
 function prepare(json){
  const mk=v=>{const path=new Path2D,b=[1e9,1e9,-1e9,-1e9],rings=[];
   for(const g of v.g){const ring=[];rings.push(ring);for(let i=0;i<g.length;i+=2){const p=P({x:35+g[i]/1e4,y:33+g[i+1]/1e4});ring.push(p);i?path.lineTo(p[0],p[1]):path.moveTo(p[0],p[1]);b[0]=Math.min(b[0],p[0]);b[1]=Math.min(b[1],p[1]);b[2]=Math.max(b[2],p[0]);b[3]=Math.max(b[3],p[1])}path.closePath()}
@@ -524,6 +539,7 @@ function ClusterMap(box,ground,on={}){
 ClusterMap.project=P;
 ClusterMap.prepare=prepare;
 ClusterMap.connect=connect;
+ClusterMap.load=()=>load('borders-1.json');
 ClusterMap.symbol=symbol;
 ClusterMap.drawSymbol=drawSymbol;
 window.ClusterMap=ClusterMap;

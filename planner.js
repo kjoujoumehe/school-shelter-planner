@@ -649,8 +649,9 @@ const redList = () => redEdit || saved;
 const isRed = code => redList().includes(code);
 
 function warText(list) {
+  if (!ground) return pl(list.length, 'village');
   const red = new Set(list), groups = {};
-  for (const v of ground?.villages || []) if (v.cz && red.has(v.i)) (groups[v.cz] ??= []).push(v.n || 'unnamed village');
+  for (const v of ground.villages) if (v.cz && red.has(v.i)) (groups[v.cz] ??= []).push(v.n || 'unnamed village');
   const whole = c => ground.villages.filter(v => v.cz === c).length;
   return Object.entries(groups).map(([c, n]) => (n.length === whole(c) ? `all of ${c}` : `${n.length > 6 ? n.length + ' villages' : n.join(', ')} in ${c}`)).join('; ') || 'none';
 }
@@ -1368,6 +1369,8 @@ document.addEventListener('click', async e => {
   b.disabled = true;
   b.textContent = 'Preparing…';
   try {
+    if (!ground) await loadMap(); // the files show the villages
+    if (!ground) throw new Error('no map');
     const fonts = Promise.all(['400', '600', '700'].map(w => document.fonts.load(`${w} 12px "IBM Plex Sans Arabic"`, 'مدرسة')));
     await Promise.race([fonts, new Promise(r => setTimeout(r, 1500))]).catch(() => {});
     const { plan, ctx } = exportData(b.dataset.p === undefined ? null : +b.dataset.p);
@@ -1380,7 +1383,7 @@ document.addEventListener('click', async e => {
     say('The file is ready.');
   } catch (x) {
     console.error(x);
-    toast('The file could not be made. Try again.', true);
+    toast(ground ? 'The file could not be made. Try again.' : 'The file needs the map, and the map did not load. Try again.', true);
   }
   b.textContent = was;
   b.disabled = false;
@@ -1501,10 +1504,27 @@ function makeMaps(json) {
   $('wd').innerHTML = list.map(v => `<option value="${esc(named(v))}">`).join('');
   $('pc').innerHTML = '<option value="">Choose a caza</option>' + [...new Set(list.map(v => v.cz))].sort().map(c => `<option>${esc(c)}</option>`).join('');
 }
-function boot(json) {
-  if (json) makeMaps(json);
-  else $('map').textContent = 'The map did not load. The lists still work. Reload the page to try again.';
-  if (!ADMIN && MAY) {
+// the map comes after the numbers and lists: its file is by far the biggest
+const mapNote = html => { for (const id of ['map', 'wmap']) $(id).innerHTML = `<div class="mapnote">${html}</div>`; };
+let mapWait = null;
+function loadMap() {
+  if (mapWait) return mapWait;
+  mapNote('<p role="status">The map is loading. You can already use the lists.</p>');
+  $('pq').disabled = $('pc').disabled = true;
+  return mapWait = ClusterMap.load().then(json => {
+    $('map').textContent = $('wmap').textContent = '';
+    makeMaps(json);
+    $('pq').disabled = $('pc').disabled = false;
+    render();
+    map.fit(sel ? { cluster: sel } : 'all');
+  }).catch(e => {
+    console.error(e);
+    mapWait = ground = map = wmap = null;
+    mapNote('<p role="alert">The map did not load. The lists still work.</p><button type="button" data-map>Try again</button>');
+  });
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-map]')) loadMap(); });
+function boot() {  if (!ADMIN && MAY) {
     document.querySelector('nav a[href="#draft"]').firstChild.data = 'Submitted plan';
     $('dh').textContent = 'Submitted plan';
     $('dp').textContent = 'Only an administrator can approve it. You can change or delete your own plan while it waits.';
@@ -1526,17 +1546,16 @@ function boot(json) {
   guide();
   refreshWorld();
   view();
-  if (map) map.fit('all');
+  loadMap();
   sync();
   setInterval(() => { if (!document.hidden) sync(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 }
-S.api('/schools').then(async list => {
+(S.schools || S.api('/schools')).then(list => {
   D = list;
   for (const s of D) by[s.id] = s;
-  const json = await fetch('villages.json').then(r => r.json()).catch(() => null);
   $('wait').remove();
-  boot(json);
+  boot();
 }).catch(e => {
   console.error(e);
   $('wait').hidden = false;
