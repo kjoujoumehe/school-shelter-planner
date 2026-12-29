@@ -4,7 +4,7 @@ window.GUIDE_HTML = `
   <h2>Starting a plan</h2>
   <p>A plan is a set of schools that become shelters, and the schools that take in their students.</p>
   <ol>
-    <li>Choose a cluster, on the map or from the list.</li>
+    <li>Choose a cluster, on the map or from the list. To leave it, press Clear cluster.</li>
     <li>Press Activate cluster. The panel shows how many people the cluster can house and how many more students it can take.</li>
     <li>Click the green schools one by one, on the map or in the list. Each school is placed at once.</li>
     <li>When the plan is ready, press Submit for approval. An administrator checks it and approves it.</li>

@@ -16,6 +16,33 @@ function prepare(json){
  const sea=json.find(v=>v.sea);
  return{villages:json.filter(v=>!v.sea).map(mk).sort((a,b)=>b.a-a.a),sea:sea?mk(sea):null}}
 
+// A cluster is the villages where its schools are. Where these do not touch, the villages between them that
+// have no public school are added, so that the cluster shows as one piece. Changes nothing but the drawing.
+// lists: Map of cluster name -> village codes; the villages are added to these lists
+function connect(villages,lists){
+ const at=new Map,near=villages.map(()=>new Map),index=new Map(villages.map((v,i)=>[v.i,i])),owner=new Map;
+ villages.forEach((v,i)=>{for(const r of v.rings)for(const p of r){const k=p[0]+','+p[1],l=at.get(k);l?l.includes(i)||l.push(i):at.set(k,[i])}});
+ for(const l of at.values())if(l.length>1)for(const a of l)for(const b of l)if(a!==b)near[a].set(b,(near[a].get(b)||0)+1);
+ // neighbours share a border, not just one point
+ const next=near.map(m=>[...m].filter(e=>e[1]>1).map(e=>e[0]));
+ for(const[name,codes]of lists)for(const c of codes)if(index.has(c))owner.set(index.get(c),name);
+ const piece=(own,from)=>{const got=new Set([from]),todo=[from];while(todo.length)for(const n of next[todo.pop()])if(own.has(n)&&!got.has(n)){got.add(n);todo.push(n)}return got};
+ for(const[name,codes]of lists){
+  const own=new Set(codes.filter(c=>index.has(c)).map(c=>index.get(c)));
+  for(;;){
+   // from each piece, the way to another piece over the least land
+   let best=null;const left=new Set(own);
+   while(left.size){
+    const from=piece(own,left.values().next().value);for(const i of from)left.delete(i);if(from.size===own.size)break;
+    const cost=new Map([...from].map(i=>[i,0])),back=new Map,done=new Set;
+    for(;;){let u=-1,c=1e9;for(const[i,d]of cost)if(!done.has(i)&&d<c){c=d;u=i}
+     if(u<0||best&&c>=best.c)break;done.add(u);
+     if(own.has(u)&&!from.has(u)){const way=[];for(let q=back.get(u);!from.has(q);q=back.get(q))way.push(q);best={c,way};break}
+     for(const n of next[u]){if(owner.has(n)&&owner.get(n)!==name)continue;const d=c+1+villages[n].a/20;if(!(cost.get(n)<=d)){cost.set(n,d);back.set(n,u)}}}}
+   if(!best)break;
+   for(const i of best.way){own.add(i);owner.set(i,name);codes.push(villages[i].i)}}}
+ return lists}
+
 // ---- symbols: one description for the canvas, the legends and the PDF
 const LIGHT={green:'#08773b',orange:'#e07000',outl:'#5c2d00',door:'#5c2d00',blue:'#1b3f94',grey:'#747e85',war:'#f0c3bd',warl:'#a8301f',act:'#fde8ce',clu:'#eceee4',land:'#f8f8f5',sea:'#c9e1ec',edge:'#b3bfc0',ink:'#0e2a35',ring:'#ffffff',glyph:'#ffffff'};
 const circle=r=>`M${-r} 0A${r} ${r} 0 1 0 ${r} 0A${r} ${r} 0 1 0 ${-r} 0Z`;
@@ -44,7 +71,9 @@ const CSS=`:where(.cm-box){position:relative;overflow:hidden;min-height:420px}
 .cm-canvas:focus-visible{outline:3px solid var(--ink,#0e2a35);outline-offset:-3px}
 .cm-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
 .cm-zoom button{width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;font:600 22px/1 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;color:var(--ink,#0e2a35);background:var(--ring,#fff);border:1px solid var(--grey,#747e85);border-radius:6px;cursor:pointer}
-.cm-zoom button:focus-visible{outline:3px solid var(--ink,#0e2a35);outline-offset:2px}
+.cm-clear{position:absolute;left:8px;top:8px;height:44px;min-height:44px;padding:0 14px;font:600 15px/1 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;color:var(--ink,#0e2a35);background:var(--ring,#fff);border:1px solid var(--grey,#747e85);border-radius:6px;cursor:pointer;z-index:2}
+.cm-clear[hidden]{display:none}
+.cm-clear:focus-visible,.cm-zoom button:focus-visible{outline:3px solid var(--ink,#0e2a35);outline-offset:2px}
 .cm-box button.cm-school{position:absolute;width:44px;height:44px;min-height:44px;margin:-22px 0 0 -22px;padding:0;border:0;border-radius:50%;background:transparent;pointer-events:none;z-index:1}
 .cm-box button.cm-school:focus{outline:none}
 .cm-box button.cm-school:focus-visible{outline:3px solid var(--ink,#0e2a35);outline-offset:0}
@@ -70,7 +99,8 @@ function ClusterMap(box,ground,on={}){
  const marks=document.createElement('div');
  const zoomBox=document.createElement('div');zoomBox.className='cm-zoom';
  const tip=document.createElement('div');tip.className='cm-tip';tip.id='cm-tip-'+(++uid);tip.setAttribute('role','tooltip');
- box.append(canvas,marks,zoomBox,tip);
+ const clear=document.createElement('button');clear.type='button';clear.className='cm-clear';clear.hidden=true;clear.textContent='\u2715 Clear cluster';
+ box.append(canvas,marks,clear,zoomBox,tip);
 
  let W=0,H=0,cam={x:0,y:0,z:8},lastFit='all',pending=false,moved=false,destroyed=false,raf=0;
  let state={mode:'clusters',clusters:[],schools:[],arrows:[],war:new Set,note:'',dim:true};
@@ -146,7 +176,7 @@ function ClusterMap(box,ground,on={}){
   if(key!==spreadKey){spreadKey=key;spreadMap=new Map(spread(placed,cam.z).map(p=>[p.id,p]))}
   // schools without a position: a strip in the top left corner
   strip=new Map;const per=Math.max(1,Math.floor((W-80)/44));
-  list.filter(s=>!hasPlace(s)).forEach((s,i)=>strip.set(s.id,[30+(i%per)*44,48+Math.floor(i/per)*44]))}
+  list.filter(s=>!hasPlace(s)).forEach((s,i)=>strip.set(s.id,[30+(i%per)*44,100+Math.floor(i/per)*44]))}
  const fullMarks=()=>cam.z>=90;
  const smallR=()=>Math.max(3,Math.min(5,cam.z/12));
  // screen position and size of a school, or null
@@ -167,7 +197,7 @@ function ClusterMap(box,ground,on={}){
   const{pts,ids}=fitPoints(t);if(!pts.length||!W||!H)return;
   const b=empty();for(const p of pts)grow(b,p);
   const own=ids.filter(isSel),lost=own.filter(s=>!hasPlace(s)).length,side=Math.max(28,Math.min(56,W*.08));
-  const padL=side,padR=Math.max(side,60),padT=lost?48+44*Math.ceil(lost/Math.max(1,Math.floor((W-80)/44))):side,padB=60;
+  const padL=side,padR=Math.max(side,60),padT=lost?100+44*Math.ceil(lost/Math.max(1,Math.floor((W-80)/44))):Math.max(side,selected.size?60:0),padB=60;
   const aw=Math.max(60,W-padL-padR),ah=Math.max(60,H-padT-padB);
   let z=Math.min(330,aw/Math.max(.3,b[2]-b[0]),ah/Math.max(.3,b[3]-b[1])),cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;
   // the schools that are moved apart must stay inside too
@@ -333,7 +363,7 @@ function ClusterMap(box,ground,on={}){
   ctx.strokeStyle=ctx.fillStyle=col.ink;ctx.lineWidth=1;
   for(const{p}of shown)if(Math.hypot(p.x-p.x0,p.y-p.y0)>6){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x0,p.y0);ctx.stroke();ctx.beginPath();ctx.arc(p.x0,p.y0,2.5,0,7);ctx.fill()}
   // places that labels must leave free
-  take([W-60,0,W,160]);if(strip.size)take([0,0,150,30]);
+  take([W-60,0,W,160]);if(!clear.hidden)take([0,0,clear.offsetWidth+14,58]);if(strip.size)take([0,54,150,82]);
   const noteFont=`600 14px ${FONT}`,noteW=state.note?Math.min(W-16,width(state.note,noteFont)+24):0,noteBox=[W-10-noteW,H-38,W-10,H-10];
   if(noteW)take(noteBox);take([0,H-44,130,H]);
   for(const{p,sel}of shown)if(p.full||sel)take([p.x-p.r-3,p.y-p.r-6,p.x+p.r+3,p.y+p.r+4]);
@@ -360,7 +390,7 @@ function ClusterMap(box,ground,on={}){
    const named=clusterNames(z,marks);if(!selected.size&&z<30)cazaNames(named,marks)}
   seaName(z,seen);
 
-  if(strip.size){ctx.font=`600 13px ${FONT}`;ctx.textAlign='left';ctx.lineJoin='round';ctx.strokeStyle=col.land;ctx.lineWidth=4;ctx.strokeText('No map position',12,22);ctx.fillStyle=col.ink;ctx.fillText('No map position',12,22)}
+  if(strip.size){ctx.font=`600 13px ${FONT}`;ctx.textAlign='left';ctx.lineJoin='round';ctx.strokeStyle=col.land;ctx.lineWidth=4;ctx.strokeText('No map position',12,74);ctx.fillStyle=col.ink;ctx.fillText('No map position',12,74)}
   // scale bar
   const km=[50,20,10,5,2,1,.5,.2,.1,.05].find(v=>v*z<=110)||.05,len=km*z,text=km<1?km*1000+' m':km+' km';
   ctx.lineCap='butt';for(const[c,w]of[[col.land,5],[col.ink,2]]){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(14,H-14);ctx.lineTo(14+len,H-14);ctx.stroke()}
@@ -415,8 +445,8 @@ function ClusterMap(box,ground,on={}){
   const h=at(x,y,touch);hideTip();
   if(!h)return on.empty?.();
   if(state.mode==='villages')return on.village?.(h.village.i);
-  // a tap on the ground of the selected cluster does nothing
-  if(h.cluster){if(!selected.has(h.cluster))on.cluster?.(h.cluster);return}
+  // a second tap on the ground of the selected cluster clears it. Not while its schools are being chosen: a near miss would do it
+  if(h.cluster){if(!selected.has(h.cluster))on.cluster?.(h.cluster);else if(!geo.some(t=>t.c.name===h.cluster&&t.c.active))on.cluster?.('');return}
   const s=h.school;on.school?.(s.id);const now=byId.get(s.id);if(touch&&now&&now.can===false){showTip(now);request()}}
  function zoom(k,x=W/2,y=H/2){
   if(!W)return;const p=toKm(x,y),z=Math.max(2,Math.min(2000,cam.z*k));cam={z,x:p[0]-(x-W/2)/z,y:p[1]-(y-H/2)/z};moved=true;zoomed=performance.now();clearTimeout(settle);settle=setTimeout(request,160);request()}
@@ -455,10 +485,12 @@ function ClusterMap(box,ground,on={}){
  box.addEventListener('keydown',e=>{
   if(e.target!==canvas&&!marks.contains(e.target)||e.ctrlKey||e.metaKey||e.altKey)return;
   const k=e.key,step={ArrowLeft:[60,0],ArrowRight:[-60,0],ArrowUp:[0,60],ArrowDown:[0,-60]}[k];
-  if(step)pan(...step);else if(k==='+'||k==='=')zoom(1.5);else if(k==='-'||k==='_')zoom(1/1.5);else if(k==='0')fit('all');else if(k==='Escape')hideTip();else return;
+  if(step)pan(...step);else if(k==='+'||k==='=')zoom(1.5);else if(k==='-'||k==='_')zoom(1/1.5);else if(k==='0')fit('all');else if(k==='Escape'){if(tip.style.display==='block')hideTip();else if(selected.size)unselect()}else return;
   e.preventDefault()},opt);
  for(const[text,name,fn]of[['+','Zoom in',()=>zoom(1.6)],['\u2212','Zoom out',()=>zoom(1/1.6)],['<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg>','Show the whole map',()=>fit('all')]]){
   const b=document.createElement('button');b.type='button';b.innerHTML=text;b.setAttribute('aria-label',name);b.title=name;b.addEventListener('click',fn,opt);zoomBox.appendChild(b)}
+
+ const unselect=()=>{canvas.focus({preventScroll:true});on.cluster?.('')};clear.addEventListener('click',unselect,opt);
 
  // ---- size and theme
  const observer=new ResizeObserver(()=>{const w=W,h=H;if(!size())return;if(pending||!moved&&(W!==w||H!==h)){pending=false;applyFit(lastFit)}render()});observer.observe(box);
@@ -479,18 +511,19 @@ function ClusterMap(box,ground,on={}){
   for(const a of state.arrows)if(a.fresh){const k=a.from+'>'+a.to;live.add(k);if(!freshAt.has(k))freshAt.set(k,now)}
   for(const k of freshAt.keys())if(!live.has(k))freshAt.delete(k);
   canvas.style.touchAction=selected.size?'none':'pan-y';
-  const chosen=[...selected];
+  const chosen=[...selected];clear.hidden=!chosen.length||!on.cluster;clear.setAttribute('aria-label',`Clear cluster ${chosen.join(', ')} and show all of Lebanon`);
   canvas.setAttribute('aria-label',(state.mode==='villages'?'Map of the villages.':chosen.length?`Map of cluster ${chosen.join(', ')}. Press Tab to reach its schools.`:'Map of the school clusters. Choose a cluster on the map or in the list.')+(state.note?' '+state.note+'.':'')+' Plus and minus zoom, arrow keys move, 0 shows everything.');
   syncButtons();
   const s=hover!==null&&byId.get(hover);if(hover!==null){s&&tip.style.display!=='none'?showTip(s):hideTip()}
   request()}
 
  function draw(){colours();sprites.clear();version++;if(raf){cancelAnimationFrame(raf);raf=0}if(size()&&!moved){pending=false;applyFit(lastFit)}if(raf){cancelAnimationFrame(raf);raf=0}render()}
- function destroy(){destroyed=true;cancelAnimationFrame(raf);clearTimeout(settle);abort.abort();observer.disconnect();themeWatch.disconnect();canvas.remove();marks.remove();zoomBox.remove();tip.remove();box.classList.remove('cm-box')}
+ function destroy(){destroyed=true;cancelAnimationFrame(raf);clearTimeout(settle);abort.abort();observer.disconnect();themeWatch.disconnect();canvas.remove();marks.remove();clear.remove();zoomBox.remove();tip.remove();box.classList.remove('cm-box')}
  return{set,fit,draw,destroy}}
 
 ClusterMap.project=P;
 ClusterMap.prepare=prepare;
+ClusterMap.connect=connect;
 ClusterMap.symbol=symbol;
 ClusterMap.drawSymbol=drawSymbol;
 window.ClusterMap=ClusterMap;

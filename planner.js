@@ -505,7 +505,7 @@ function clusterPanel(C) {
   }).join('');
   const old = Object.keys(world.placed).filter(id => here(+id) && !moves.some(m => m.s === +id));
 
-  return `<div class="ph"><h2>Cluster ${esc(C.name)}</h2><button type="button" data-k="all" data-go="">All clusters</button></div>
+  return `<div class="ph"><h2>Cluster ${esc(C.name)}</h2><button type="button" data-k="all" data-go="">Clear cluster</button></div>
     ${figures([[f(C.peopleMax), 'people it can house at most'], [f(C.people + chosenBeds), used ? 'people in shelters, approved and chosen' : 'people in chosen shelters'],
       [f(C.students), 'students now'], [f(left), 'more students it can take']])}
     ${needPlace}
@@ -1493,6 +1493,7 @@ function makeMaps(json) {
   ground = ClusterMap.prepare(json);
   villageByCode = new Map(ground.villages.map(v => [v.i, v]));
   assignVillages();
+  ClusterMap.connect(ground.villages, villagesOf);
   const g = { ...ground, yellow: S.guide.yline };
   map = ClusterMap($('map'), g, { school: id => toggle(id), cluster: name => select(name) });
   wmap = ClusterMap($('wmap'), g, { village: tapVillage });
