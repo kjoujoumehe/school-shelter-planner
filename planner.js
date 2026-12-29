@@ -39,9 +39,9 @@ function redShelters(D,status,st){const out=[];for(const s of D)if(status(s)==='
     const c=cells();for(const h in st.gst)for(const g of st.gst[h])if(g.s===s.id){c[g.c][0]+=g.m;c[g.c][1]+=g.f}
     if(q||n)out.push({id:s.id,n,c,est,org:s.vi||''})}
   return out}
-// everybody who must get a destination: people in shelters that turned red, then people left over by the last plan
-const groups=(red,st)=>[...red.filter(e=>e.n>0).map(e=>({key:'s'+e.id,n:e.n,c:cells(e.c),id:e.id,...(e.est?{est:1}:{}),org:e.org})),...st.late.map((l,i)=>({key:'w'+i,n:l.n,c:cells(l.c),id:0,...(l.est?{est:1}:{}),org:l.org||''})).filter(l=>l.n>0)];
-function waiting(D,status,done){const st=replay(D,done);return groups(redShelters(D,status,st),st)}
+// everybody who must get a destination: people left over by the last plan. People in shelters that turned red choose for themselves where to go: they are never placed
+const groups=st=>[...st.late.map((l,i)=>({key:'w'+i,n:l.n,c:cells(l.c),id:0,...(l.est?{est:1}:{}),org:l.org||''})).filter(l=>l.n>0)];
+function waiting(D,status,done){return groups(replay(D,done))}
 // The ministry's rules for the local students of a school that opens as a shelter. st is only read; returns the move or null
 function opener(D,status,st,o){
   const by=Object.fromEntries(D.map(s=>[s.id,s])),{am,pm,opened,host}=st,full=o.teach===1,named=new Map;
@@ -129,9 +129,9 @@ function reseat(D,by,status,st,o){const out=[];let lost=0;
     for(const x of t.out){const item={id:s.id,h:x.h,s:S.id,to:x.to,k:g.k,c:x.c,m:x.m,f:x.f,n:x.n,d:x.d};out.push(item);carry(st,{moves:[],gfix:[item],short:st.wait,late:st.late})}}
   return{out,lost}}
 // arr: the arrivals the planner reported. Groups already waiting come first, then the others as entered
-function makePlan(D,status,done,o){const by=Object.fromEntries(D.map(s=>[s.id,s])),st=replay(D,done),red=redShelters(D,status,st),pool=groups(red,st),wait=st.late.reduce((t,l)=>t+l.n,0),evac=red.map(e=>({id:e.id,people:e.n,...(e.est?{est:1}:{})}));
+function makePlan(D,status,done,o){const by=Object.fromEntries(D.map(s=>[s.id,s])),st=replay(D,done),red=redShelters(D,status,st),pool=groups(st),wait=st.late.reduce((t,l)=>t+l.n,0),evac=red.map(e=>({id:e.id,people:e.n,...(e.est?{est:1}:{})}));
   for(const e of red)evacuate(st,e.id);
-  const stu=localSeats(D,by,status,st,o),gfix=reseat(D,by,status,st,o),out={arr:[],people:0,short:0,lost:stu.lost+gfix.lost,fresh:0,out:red.reduce((t,e)=>t+e.n,0),wait,evac,late:[],moves:[],reuse:[],gst:[],gfix:gfix.out,stu:stu.out},res=new Map,mine=new Map,arr=o.arr||[],W=new Set(o.war||[]);
+  const stu=localSeats(D,by,status,st,o),gfix=reseat(D,by,status,st,o),out={arr:[],people:0,short:0,lost:stu.lost+gfix.lost,fresh:0,out:0,wait,evac,late:[],moves:[],reuse:[],gst:[],gfix:gfix.out,stu:stu.out},res=new Map,mine=new Map,arr=o.arr||[],W=new Set(o.war||[]);
   for(const e of[...arr.filter(e=>e.g),...arr.filter(e=>!e.g)]){const grp=e.g?pool.find(p=>p.key===e.g):null;let n=Math.max(0,Math.round(+e.n||0)),c=cells(e.c);
     if(e.g){if(!grp){n=0;c=cells()}else{n=Math.min(n,grp.n);if(!grp.est)c=shareOf(grp.c,grp.n,n)}}else out.fresh+=n;
     if(stud(c)>n)c=shareOf(c,stud(c),n);
@@ -150,7 +150,7 @@ function makePlan(D,status,done,o){const by=Object.fromEntries(D.map(s=>[s.id,s]
     if(grp){grp.n-=n-p.rem;if(!grp.est)plus(grp.c,c,-1);plus(grp.c,p.left)}
     else if(!e.g&&p.rem)out.late.push({n:p.rem,c:p.left,org:e.org||''})}
   out.late=[...pool.filter(g=>g.n>0).map(g=>({n:g.n,c:g.c,org:g.org,...(g.est&&!stud(g.c)?{est:1}:{})})),...out.late];
-  out.arr=arr.filter(e=>res.has(e)).map(e=>res.get(e));out.short=out.late.reduce((t,l)=>t+l.n,0);out.lost+=out.late.reduce((t,l)=>t+stud(l.c),0);out.people=out.fresh+out.out+wait;return out}
+  out.arr=arr.filter(e=>res.has(e)).map(e=>res.get(e));out.short=out.late.reduce((t,l)=>t+l.n,0);out.lost+=out.late.reduce((t,l)=>t+stud(l.c),0);out.people=out.fresh+wait;return out}
 // How many people could still be housed with the schools in L ([school, distance]) if no student had to be seated
 function roomUse(D,status,base,o,L){const run=teach=>{const st=copy(base),tryOpen=opener(D,status,st,{...o,teach});let free=0,max=0;
     for(const[s]of L){const q=st.opened[s.id];if(q&&status(s)==='ok')free+=Math.max(0,q.places-q.people)}
@@ -186,7 +186,11 @@ let saved=[...YL],redEdit=null,red0=null,rk,rv;
 const raw=s=>stat[s.id]||s.off,status=s=>inWar(s)?'war':raw(s);status.occ=s=>raw(s)==='occ';status.no=s=>stat[s.id]==='off';
 function applyRed(){for(const s of D){s.am0??=s.am;s.pm0??=s.pm;const red=inWar(s);s.am=red?0:s.am0;s.pm=red?0:s.pm0;s.was=red?s.am0+s.pm0:0}rk=undefined;nbs.clear()}
 function setRed(){const l=redEdit&&!$('v-war').hidden?redEdit:saved;if(l===o.war)return false;o.war=l;applyRed();return true}
-const now0=()=>{const k=plans.map(p=>p.id).join();if(k!==rk){rk=k;rv=replay(D,plans)}return rv};
+// where everyone is now: shelters in the saved war areas are empty
+const savedS=()=>{const w=warIds(saved),f=s=>w.has(s.id)?'war':raw(s);f.occ=status.occ;return f};
+const now0=()=>{const k=plans.map(p=>p.id).join()+'|'+saved.join()+'|'+JSON.stringify(stat);if(k!==rk){rk=k;rv=redState(D,savedS(),plans)}return rv};
+// shelters that had people in them when their village became a war area, and are not yet part of an activated plan
+const heldRed=()=>redShelters(D,savedS(),replay(D,plans)).filter(e=>e.n>0);
 const save=()=>{if(MAY)try{localStorage.setItem(OK,JSON.stringify(o))}catch{}};
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function shelters(){const m={};for(const[k,v]of Object.entries(now0().opened))m[k]={...v};return m}
@@ -197,7 +201,7 @@ let repAm=null;function warn(m){const s=by[m.id],w=[];if(s.lv==='0')w.push('Leve
  for(const g of m.go){const h=by[g.h],miss=[...s.st].filter(c=>!h.st.includes(c)).map(c=>({k:'kindergarten',e:'grades 1 to 6',i:'grades 7 to 9',s:'secondary'})[c]);if(g.from==='am'&&miss.length)w.push(`Host ${g.h} has no ${miss.join(' or ')} now.`);if(h.dm)w.push(`Host ${g.h} has ${DMG[h.dm].toLowerCase()} damage recorded.`);if(h.w)w.push(`Host ${g.h} has works planned: ${h.w}.`);if(h.lv==='W')w.push(`Host ${g.h} is marked as a war zone.`);const A=repAm||plan.am;if(g.to==='am'&&A[g.h]>h.cap)w.push(`Host ${g.h} would have ${f(A[g.h])} morning students for ${f(h.cap)} places.`)}return[...new Set(w)]}
 const VN=c=>V.find(v=>v.i===c)?.n||'Unnamed village',vfull=c=>{const v=V.find(v=>v.i===c);return v?`${v.n||'Unnamed village'}, ${v.cz}`:'Unnamed village'};
 // who goes to each shelter
-const from=id=>{const l=plan.arr.flatMap(a=>a.shelters.filter(q=>q.id===id).map(q=>`${f(q.n)} ${a.g?'moving again to':'arriving in'} ${esc(VN(a.v))}`));return l.length?`<p class="m">${l.join('. ')}.</p>`:''};
+const from=id=>{const l=plan.arr.flatMap(a=>a.shelters.filter(q=>q.id===id).map(q=>`${f(q.n)} ${a.g?'who were waiting, going to':'arriving in'} ${esc(VN(a.v))}`));return l.length?`<p class="m">${l.join('. ')}.</p>`:''};
 const dist=g=>g.d==null?'distance not known':g.d.toFixed(1)+' km',shiftT=g=>g.to==='pm'?(g.from==='pm'?'afternoon shift':'moves to the afternoon shift'):g.from==='pm'?'back to the morning shift':'morning shift';
 const sumN=l=>l.reduce((a,g)=>a+g.n,0),shiftD=g=>g.to==='pm'?'afternoon shift':'morning shift';
 // the last step: displaced students go from their shelters to their schools, local students of red schools to new ones
@@ -214,7 +218,7 @@ function seatList(l){const G=new Map;for(const g of l){const k=[g.s,g.h,g.to].jo
  return`<div class="seats">${[...G.values()].map(r=>{const g=r[0];r.sort((a,b)=>STG.indexOf(a.c)-STG.indexOf(b.c));return`<div class="seat"><p><b>${ar(by[g.h])}</b></p><p class="m">${dist(g)} from the shelter in ${ar(by[g.s])}, ${shiftD(g)}</p><p><b class="g">${f(r.reduce((a,q)=>a+q.m,0))}</b> male, <b class="g">${f(r.reduce((a,q)=>a+q.f,0))}</b> female students</p></div>`}).join('')}</div>`}
 function cards(){$('cards').innerHTML=plan.arr.map(a=>{const m=new Map;for(const g of plan.gst.filter(g=>g.e===a.id)){const k=[g.s,g.h,g.c,g.to].join(),q=m.get(k);if(q){q.m+=g.m;q.f+=g.f}else m.set(k,{...g})}
  const short=a.n-a.placed,no=short>0||a.noseat>0;
- return`<article class="card"><h3>${a.g?'Moving again to':'Arriving in'} ${esc(vfull(a.v))}: ${f(a.n)} ${a.n===1?'person':'people'}</h3>
+ return`<article class="card"><h3>${a.g?'Waiting group, going to':'Arriving in'} ${esc(vfull(a.v))}: ${f(a.n)} ${a.n===1?'person':'people'}</h3>
  ${no?`<div class="msg"><p><b>${short>0?`Room for ${f(a.placed)} of ${f(a.n)} people within ${a.r} km.`:`All ${f(a.n)} people have a place to sleep. ${pl(a.noseat,'student')} ${a.noseat===1?'has':'have'} no school place within ${a.r} km.`}</b> Missing: ${MISS[a.why]||(short>0?'shelter places':'school places')}.</p><p class="btn" data-need="">${a.r===5?`<button data-ten="${esc(a.id)}">Look within 10 km</button>`:''}${o.dbl?'':'<button data-dbl="1">Allow afternoon shifts</button>'}${a.placed>0&&short>0?`<button data-split="${esc(a.id)}">Send the rest to another village</button>`:''}</p></div>`:''}
  ${a.shelters.length?`<ul>${a.shelters.map(q=>`<li><b class="r">${f(q.n)} people</b> in ${ar(by[q.id])}</li>`).join('')}</ul>`:'<p>Nobody has a place yet.</p>'}
  ${seatList([...m.values()])}</article>`}).join('')}
@@ -226,7 +230,7 @@ function calc(play){
  $('kpi').innerHTML=K.map(x=>`<div><dt>${x[0]}</dt><dd class="${x[3]}">${x[1]}</dd><dd class="m">${x[2]}</dd></div>`).join('');
  const miss=[plan.short?`${f(plan.short)} ${plan.short===1?'person':'people'}`:'',plan.lost?pl(plan.lost,'student'):''].filter(Boolean).join(' and ');
  $('msg').hidden=!miss;$('msg').innerHTML=`<b>Without a place: ${miss}.</b> The next plan shows them as waiting groups.`;
- dlok=can=!!(housed||local||seated||plan.evac.length||plan.gfix.length);$('kw').hidden=!o.war.length;
+ dlok=can=!!(housed||local||seated||plan.gfix.length);$('kw').hidden=!o.war.length;
  for(const a of plan.arr)if(a.short>0||a.noseat>0)tried.add(a.id);cards();lists();
  const bar=(h,add)=>{const a=plan.am[h.id],b=a+add,c=h.cap||1,over=b>c;plan.am[h.id]=b;return`<div class="bar" role="img" aria-label="${f(a)} students before, ${f(b)} after, for ${f(c)} places"><i style="width:${Math.min(100,a/c*100)}%"></i><i class="add" style="width:${Math.max(0,Math.min(100-a/c*100,add/c*100))}%"></i></div><p class="m">Morning: ${f(a)} to <b class="${over?'r':''}">${f(b)}</b> of ${f(c)} places</p>`};
  $('steps').innerHTML=(plan.reuse.map((x,i)=>`<li data-i="${i}"><button class="n">Step ${i+1}</button><p>Send <b class="r">${f(x.people)} people</b> to free places in ${ar(by[x.id])}, already a shelter.</p>${from(x.id)}</li>`).join('')
@@ -260,7 +264,7 @@ const villages=()=>fetch('villages.json').then(r=>r.json()).then(j=>{const mk=v=
 function dot(s,red,r){const[x,y]=s;cx.fillStyle=red?col.red:col.green;cx.beginPath();if(red){cx.moveTo(x,y-r*1.5);cx.lineTo(x+r*1.25,y-r*.4);cx.lineTo(x+r*1.25,y+r);cx.lineTo(x-r*1.25,y+r);cx.lineTo(x-r*1.25,y-r*.4);cx.closePath()}else cx.arc(x,y,r,0,7);cx.fill();cx.strokeStyle=col.field;cx.lineWidth=1.5;cx.stroke()}
 const cross=([x,y],k)=>{cx.strokeStyle=col.warl;cx.lineWidth=k>3?2:1.3;cx.beginPath();cx.moveTo(x-k,y-k);cx.lineTo(x+k,y+k);cx.moveTo(x+k,y-k);cx.lineTo(x-k,y+k);cx.stroke()};
 function draw(){if(!W||!plan)return;cx.clearRect(0,0,W,H);const c=camera(),S=s=>{const p=P(s);return[(p[0]-c.x)*c.z+W/2,(p[1]-c.y)*c.z+H/2+8]};
- const now=students(),sh=shelters(),red=new Set(Object.keys(sh).map(Number));for(const e of plan.evac)if(t<total&&T.length)red.add(e.id);else red.delete(e.id);D.forEach(s=>status(s)==='occ'&&red.add(s.id));const act=T.find(x=>t<x.end),lab=[];
+ const now=students(),sh=shelters(),red=new Set(Object.keys(sh).map(Number));D.forEach(s=>status(s)==='occ'&&red.add(s.id));const act=T.find(x=>t<x.end),lab=[];
  for(const x of T){const q=x.go.length?(t-x.t1)/x.tr:1;
   x.go.forEach(g=>{now[g.h]+=g.n*Math.max(0,Math.min(1,(q-.35)/.65));const k=x.war?g.id:x.id;now[k]=Math.max(0,now[k]-g.n*Math.max(0,Math.min(1,q/.65)))});x.in=Math.max(0,Math.min(1,(t-x.t3-.7)/1.5))*x.people;if(t>=x.t2+.1&&!x.war)red.add(x.id)}
  const wx=act&&act.war,hot=act&&!wx?new Set([act.id,...act.go.map(g=>g.h)]):new Set,seen=ground(c,S,[...hot].map(i=>P(by[i])));
@@ -299,7 +303,7 @@ const sig=()=>JSON.stringify([o.arr,o.ppr,o.km,o.teach,[...o.lv].sort(),flags.ma
 let wk,wl=[],nk,nn=false;
 const waits=()=>{if(!ready||!D.length)return[];const k=JSON.stringify(state());if(k!==wk){wk=k;wl=waiting(D,status,plans)}return wl};
 // students can have to move although nobody arrives: a red school whose students or displaced students were taught elsewhere
-const mustMove=()=>{if(!ready||!D.length)return false;const k=JSON.stringify([state(),o.ppr,o.km,o.teach,o.lv,flags.map(k=>o[k])]);if(k!==nk){nk=k;const p=makePlan(D,status,plans,{...o,arr:[]});nn=!!(p.stu.length||p.gfix.length||p.evac.length)}return nn};
+const mustMove=()=>{if(!ready||!D.length)return false;const k=JSON.stringify([state(),o.ppr,o.km,o.teach,o.lv,flags.map(k=>o[k])]);if(k!==nk){nk=k;const p=makePlan(D,status,plans,{...o,arr:[]});nn=!!(p.stu.length||p.gfix.length)}return nn};
 function live(){syncG();levels();lists();room();gate();pmap.draw()}
 const close=()=>{tested='';playing=false;$('result').hidden=true;gate()};
 function test(){$('result').hidden=false;calc(true);tested=sig();fitMap();gate();cv.scrollIntoView({behavior:still?'auto':'smooth',block:'center'})}
@@ -316,7 +320,7 @@ function inputs(){nums.forEach(k=>$(k).value=o[k]);flags.forEach(k=>$(k).checked
 const ch=()=>{save();live()};
 nums.forEach(k=>$(k).oninput=e=>{const v=+e.target.value;if(e.target.value===''||!(v>=LIM[k][0])||v>LIM[k][1])return;o[k]=k==='km'?v:Math.round(v);ch()});nums.forEach(k=>$(k).onchange=e=>{const v=+e.target.value;if(e.target.value!==''&&v>=LIM[k][0]&&v<=LIM[k][1])return;e.target.value=o[k];toast(`Enter a number from ${f1(LIM[k][0])} to ${f1(LIM[k][1])}. Still using ${f1(o[k])}.`,1)});flags.forEach(k=>$(k).onchange=e=>{o[k]=e.target.checked;ch()});
 $('teach').onchange=e=>{o.teach=+e.target.value;inputs();ch()};
-// ---- arrivals: the form, the list of groups and the people who must move again
+// ---- arrivals: the form, the list of groups and the people still waiting for a place
 let pick='',editing='',target='',tried=new Set;
 const red=c=>o.war.includes(c),named=v=>`${v.n}, ${v.cz}`;
 const findV=q=>{q=q.trim().toLowerCase();if(!q)return;const l=V.filter(v=>v.n&&v.cz);return l.find(v=>named(v).toLowerCase()===q)||(m=>m.length===1?m[0]:undefined)(l.filter(v=>v.n.toLowerCase()===q))};
@@ -352,7 +356,7 @@ const stus=c=>{const b=STG.reduce((a,k)=>a+c[k][0],0),g=STG.reduce((a,k)=>a+c[k]
 const radius=a=>a.r===10||tried.has(a.id)?`<div class="seg" role="group" aria-label="Search distance">${[5,10].map(r=>`<button type="button" data-r="${r}" data-id="${esc(a.id)}" aria-pressed="${a.r===r}">${r} km</button>`).join('')}</div>`:'';
 const field=(a,key,label)=>`<label>${label}<input list="wd" autocomplete="off" placeholder="Village name" data-id="${a?esc(a.id):''}" data-key="${esc(key)}" value="${a&&a.v&&V.length?esc(vfull(a.v)):''}"></label>${a&&a.v&&red(a.v)?'<p class="bad">This village is red now. Choose another one.</p>':''}`;
 function lists(){chosen();$('wadn').textContent=`${pl(saved.length,'village')} marked now.`;const W=waits();$('wsec').hidden=!W.length;
- $('wlist').innerHTML=W.map(w=>{const l=o.arr.filter(a=>a.g===w.key),what=w.id&&by[w.id]?`In the shelter in ${ar(by[w.id])}, which is in a war area`:'Left without a place by the last plan';
+ $('wlist').innerHTML=W.map(w=>{const l=o.arr.filter(a=>a.g===w.key),what='Left without a place by the last plan';
   return`<li><p><b>${f(w.n)} ${w.n===1?'person':'people'}</b>, ${w.est&&!cnt(w.c)?'number of students not known':stus(w.c)}</p><p class="s">${what}${w.org&&!w.id&&V.length?`. From ${esc(VN(w.org))}`:''}.</p>${(l.length?l:[null]).map(a=>`${field(a,w.key,l.length>1?`Where do ${f(a.n)} of them go?`:'Where do they go?')}${a?radius(a):''}`).join('')}${l.length>1?`<button type="button" data-join="${esc(w.key)}">Join them in one group again</button>`:''}</li>`}).join('');
  const l=o.arr.filter(a=>!a.g);$('asec').hidden=!l.length;
  $('alist').innerHTML=l.map(a=>`<li><p><b>${a.v?esc(V.length?vfull(a.v):''):'Village not chosen'}</b></p><p class="s">${f(a.n)} ${a.n===1?'person':'people'}, ${stus(a.c)}${a.org&&V.length?`. From ${esc(VN(a.org))}`:''}.</p>${!a.v||red(a.v)?field(a,'','Where do they go?'):''}${radius(a)}<p class="btn"><button type="button" data-edit="${esc(a.id)}" aria-label="Edit ${f(a.n)} people">Edit</button><button type="button" data-rm="${esc(a.id)}" aria-label="Remove ${f(a.n)} people">Remove</button></p></li>`).join('')}
@@ -423,7 +427,7 @@ function vmap(id,zi,zo,page,tap,extra){const wv=$(id),x=wv.getContext('2d');let 
  function draw(){if($(page).hidden||!V.length)return;const b=wv.getBoundingClientRect(),w=b.width,h=b.height,d=devicePixelRatio||1;if(!w)return;if(wv.width!==Math.round(w*d)||wv.height!==Math.round(h*d)){wv.width=Math.round(w*d);wv.height=Math.round(h*d)}colors();if(!wc.z){const m=new Set(o.war),l=V.filter(v=>m.has(v.i));fit(l.length?l:V)}
  const{z}=wc,ox=w/2-wc.x*z,oy=h/2-wc.y*z,W2=new Set(o.war),seen=V.filter(v=>v.b[2]*z+ox>0&&v.b[0]*z+ox<w&&v.b[3]*z+oy>0&&v.b[1]*z+oy<h);
  x.setTransform(d,0,0,d,0,0);x.fillStyle=col.field;x.fillRect(0,0,w,h);x.setTransform(d*z,0,0,d*z,d*ox,d*oy);x.fillStyle=col.sea;x.fill(Sea.path);x.lineJoin='round';x.strokeStyle=col.edge;x.lineWidth=(z>12?1:.4)/z;for(const v of seen){x.fillStyle=W2.has(v.i)?col.war:col.land;x.fill(v.path);x.stroke(v.path)}x.strokeStyle=col.warl;x.lineWidth=(z>12?1.8:.8)/z;for(const v of seen)if(W2.has(v.i))x.stroke(v.path);x.setTransform(d,0,0,d,0,0);
- const sh=shelters(),R=z>25?6:z>9?4.5:2.2,used=[];for(const s of D)if(s.x&&!(s.was&&inWar(s)&&!sh[s.id])){const p=P(s),X=p[0]*z+ox,Y=p[1]*z+oy;if(X<0||Y<0||X>w||Y>h)continue;const red=sh[s.id]||status.occ(s)&&!now0().left.has(s.id);x.fillStyle=red?col.red:col.green;x.beginPath();red?x.rect(X-R,Y-R,2*R,2*R):x.arc(X,Y,R,0,7);x.fill();x.strokeStyle=col.land;x.lineWidth=.8;x.stroke();if(z>9)used.push([X-R,Y-R,X+R,Y+R])}
+ const sh=shelters(),R=z>25?6:z>9?4.5:2.2,used=[];for(const s of D)if(s.x){const p=P(s),X=p[0]*z+ox,Y=p[1]*z+oy;if(X<0||Y<0||X>w||Y>h)continue;const red=sh[s.id]||status.occ(s)&&!now0().left.has(s.id);if(!red&&inWar(s))continue;x.fillStyle=red?col.red:col.green;x.beginPath();red?x.rect(X-R,Y-R,2*R,2*R):x.arc(X,Y,R,0,7);x.fill();x.strokeStyle=col.land;x.lineWidth=.8;x.stroke();if(z>9)used.push([X-R,Y-R,X+R,Y+R])}
  const lab=(n,X,Y,font,max)=>{x.font=font;const g=x.measureText(n).width/2+3,B=[X-g,Y-12,X+g,Y+5];if(max<g*1.3||B[0]<3||B[2]>w-3||B[1]<3||B[3]>h-3||used.some(q=>B[0]<q[2]&&B[2]>q[0]&&B[1]<q[3]&&B[3]>q[1]))return;used.push(B);x.textAlign='center';x.strokeStyle=col.land;x.lineWidth=4;x.strokeText(n,X,Y);x.fillStyle=col.ink;x.fillText(n,X,Y)};
  used.push(yellow(x,p=>[p[0]*z+ox,p[1]*z+oy],w,h,z<9?.6:1));
  if(z<13){const G={};for(const v of V)if(v.cz){const g=G[v.cz]??=[0,0,0];g[0]+=v.c[0]*v.a;g[1]+=v.c[1]*v.a;g[2]+=v.a}for(const[n,g]of Object.entries(G))lab(n,g[0]/g[2]*z+ox,g[1]/g[2]*z+oy,'600 13px "IBM Plex Sans",sans-serif',999)}else for(const v of seen)if(v.n)for(const dy of[0,17,-17]){const k=used.length;lab(v.n,v.c[0]*z+ox,v.c[1]*z+oy+dy,'600 13px "IBM Plex Sans",sans-serif',Math.sqrt(v.a)*z*1.3);if(used.length>k)break}
@@ -452,7 +456,7 @@ function warList(){if(!V.length)return;const{add,del}=changes(),n=add.length+del
  $('pch').innerHTML=[...add.map(c=>`<button data-v="${esc(c)}" aria-label="Do not mark ${esc(VN(c))}">${esc(VN(c))} ×</button>`),...del.map(c=>`<button data-b="${esc(c)}" aria-label="Keep ${esc(VN(c))} red">${esc(VN(c))}, no longer red ×</button>`)].slice(0,12).join('')+(n>12?`<span class="m">and ${f(n-12)} more</span>`:'');
  $('wbar').hidden=!ADMIN;$('wsave').disabled=$('wx').disabled=!n;$('wn').textContent=n?`You changed ${pl(n,'village')}. Nothing is saved yet.`:'No change yet. Tap a village on the map, search for it, or choose a whole caza.';$('wsum').textContent='';
  if(n){const was=warIds(saved),is=warIds(redEdit),r=now0(),shut=D.filter(s=>is.has(s.id)&&!was.has(s.id)),back=D.filter(s=>was.has(s.id)&&!is.has(s.id)).length,stu=shut.reduce((a,s)=>a+(r.opened[s.id]?0:s.am0+s.pm0),0),ppl=shut.reduce((a,s)=>a+(r.opened[s.id]?r.opened[s.id].people:status.occ({id:s.id,off:s.off})&&!r.left.has(s.id)?s.hk||0:0),0);
-  $('wsum').textContent=`Saving closes ${pl(shut.length,'school')} with ${pl(stu,'student')} and ${f(ppl)} ${ppl===1?'person':'people'} in shelters there${back?`, and reopens ${pl(back,'school')}`:''}.`}
+  $('wsum').textContent=`Saving closes ${pl(shut.length,'school')} with ${pl(stu,'student')} and ${f(ppl)} ${ppl===1?'person':'people'} in shelters there${back?`, and reopens ${pl(back,'school')}`:''}.${ppl?' The site does not move people in shelters: they choose where to go.':''}`}
  $('rnow').textContent=`Red now: ${warText(saved)}.`}
 // students of the red schools who are not yet reported as arrived somewhere
 function warInfo(){if(!V.length||!D.length)return;const red=warIds(saved),G=new Map;for(const s of D)if(red.has(s.id)){const k=s.vi||'c:'+s.c,g=G.get(k)||G.set(k,{name:s.vi?vfull(s.vi):`${s.c}, school with no map position`,k,n:0,stu:0,got:0}).get(k);g.n++;g.stu+=s.am0+s.pm0}
@@ -460,8 +464,17 @@ function warInfo(){if(!V.length||!D.length)return;const red=warIds(saved),G=new 
  const l=[...G.values()].sort((a,b)=>b.stu-a.stu),sum=k=>l.reduce((a,g)=>a+g[k],0),left=l.reduce((a,g)=>a+Math.max(0,g.stu-g.got),0);
  const row=(name,g,cl='')=>`<tr class="${cl}"><td><span>${esc(name)}</span></td><td class="num" data-l="Schools"><span>${f(g.n)}</span></td><td class="num" data-l="Students"><span>${f(g.stu)}</span></td><td class="num" data-l="Reported arriving"><span>${f(g.got)}</span></td><td class="num" data-l="Not yet located"><span><b>${f(g.left??Math.max(0,g.stu-g.got))}</b>${g.got>g.stu?'<span class="m vil">more arrived than registered</span>':''}</span></td></tr>`;
  $('nyl').innerHTML=l.length?row('All red villages',{n:sum('n'),stu:sum('stu'),got:sum('got'),left},'tot')+l.map(g=>row(g.name,g)).join(''):'<tr><td colspan="5">No red village has a school.</td></tr>';
- $('unk').textContent=`${pl(unknown,'student')} arrived from a village that was not given. They are not taken off this table.`;$('unk').hidden=!unknown}
-function villagesIn(){$('wd').innerHTML=V.filter(v=>v.n&&v.cz).map(v=>`<option value="${esc(named(v))}">`).join('');const cz=[...new Set(V.map(v=>v.cz).filter(Boolean))].sort();$('pc').innerHTML='<option value="">Choose a caza</option>'+cz.map(c=>`<option>${esc(c)}</option>`).join('');origins();warList();warInfo();live();rmap.draw();log()}
+ heldList(); $('unk').textContent=`${pl(unknown,'student')} arrived from a village that was not given. They are not taken off this table.`;$('unk').hidden=!unknown}
+// People who were in a shelter when its village became a war area. The site does not choose a place for them: it only says who was there
+const heldRow=e=>{const s=by[e.id],n=e.c?stud(e.c):0;return`<li><b>${ar(s)}</b> in ${esc(s.vi&&V.some(v=>v.i===s.vi)?vfull(s.vi):s.c)}: <b class="r">${e.est?'about ':''}${f(e.n)} ${e.n===1?'person':'people'}</b>${n?`, ${pl(n,'student')} among them`:''}</li>`};
+function heldList(){const w=warIds(saved),m=new Map;for(const p of plans)for(const e of p.evac||[])if(e.people>0&&w.has(e.id))m.set(e.id,{id:e.id,n:e.people,est:e.est});for(const e of heldRed())m.set(e.id,e);const L=[...m.values()];$('rheld').hidden=!L.length;$('rhl').innerHTML=L.map(heldRow).join('')}
+const HK='shelter-told-'+S.user.id;let told=[];try{const l=JSON.parse(localStorage.getItem(HK)||'[]');if(Array.isArray(l))told=l}catch{}
+const setTold=l=>{told=l;try{localStorage.setItem(HK,JSON.stringify(l))}catch{}};
+// the pop-up: once for each shelter and person using the site; again if the village is unmarked and marked later
+function tell(){if(!ready||!V.length||!D.length||document.querySelector('dialog[open]'))return;const L=heldRed(),n=L.filter(e=>!told.includes(e.id)),ids=L.map(e=>e.id);if(!n.length){if(ids.join()!==told.join())setTold(ids);return}
+ const sum=n.reduce((a,e)=>a+e.n,0);$('hs').textContent=`We had ${n.some(e=>e.est)?'about ':''}${f(sum)} ${sum===1?'person':'people'} in ${pl(n.length,'shelter')} in this area.`;$('hl').innerHTML=n.map(heldRow).join('');$('hd').onclose=()=>setTold(ids);$('hd').showModal();$('hx').focus()}
+$('hx').onclick=()=>$('hd').close();
+function villagesIn(){$('wd').innerHTML=V.filter(v=>v.n&&v.cz).map(v=>`<option value="${esc(named(v))}">`).join('');const cz=[...new Set(V.map(v=>v.cz).filter(Boolean))].sort();$('pc').innerHTML='<option value="">Choose a caza</option>'+cz.map(c=>`<option>${esc(c)}</option>`).join('');origins();warList();warInfo();live();rmap.draw();log();tell()}
 // the village people came from: red villages first
 function origins(){const was=$('aorg').value,l=V.filter(v=>v.n&&v.cz).sort((a,b)=>named(a).localeCompare(named(b))),opt=v=>`<option value="${esc(v.i)}">${esc(named(v))}</option>`,w=new Set(saved);$('aorg').innerHTML=`<option value="">Not known</option><optgroup label="Red villages">${l.filter(v=>w.has(v.i)).map(opt).join('')}</optgroup><optgroup label="Other villages">${l.filter(v=>!w.has(v.i)).map(opt).join('')}</optgroup>`;$('aorg').value=was}
 $('pc').onchange=e=>{const c=e.target.value;if(!c)return;const l=V.filter(v=>v.cz===c);rmap.fit(l);if(ADMIN)setWar([...o.war,...l.map(v=>v.i)],`All of ${c} marked as war area.`,'pmsg');else rmap.draw()};
@@ -495,7 +508,7 @@ function report(p,prev,no){const A=p.arr||[],moves=p.moves||[],gst=p.gst||[],gfi
   vs=[...new Set(A.map(e=>e.v).filter(Boolean))].map(c=>VN(c)).join(', ')||'none recorded';
  const iso=`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
  return{q,checks,war,housed,no,after,where:vs,status:no?`Activated on ${day} at ${tm}`:`Not approved yet. Made on ${day} at ${tm}`,title:no?`School shelter plan ${no}`:'School shelter plan, not approved yet',file:`School shelter plan ${no||'not approved yet'} - ${iso}`,
-  facts:[['People housed',housed],['New arrivals',q.fresh],['People moved out of war areas',p.out||0],['Waiting from the plan before',q.wait||0],['People still without a place',p.short||0],['Schools opened as shelters',q.moves.length],['Displaced students with a school place',seated],['Displaced students without a place',p.lost||0],['Local students who move',locN]]}}
+  facts:[['People housed',housed],['New arrivals',q.fresh],['People who left shelters in war areas on their own',pq.evac.reduce((a,e)=>a+(e.people||0),0)],['Waiting from the plan before',q.wait||0],['People still without a place',p.short||0],['Schools opened as shelters',q.moves.length],['Displaced students with a school place',seated],['Displaced students without a place',p.lost||0],['Local students who move',locN]]}}
 // Excel: a small workbook writer (stored zip, inline text, live totals)
 function xlsx(sheets){const X=t=>String(t).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'),L=i=>i>25?L(Math.floor(i/26)-1)+L(i%26):String.fromCharCode(65+i),files=[],H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n',NS='http://schemas.openxmlformats.org/',M=`xmlns="${NS}spreadsheetml/2006/main"`;
  sheets.forEach((s,i)=>{const hr=s.head,last=s.rows.length,W=s.cols.length;const rows=s.rows.map((r,y)=>`<row r="${y+1}"${y===hr?' ht="32" customHeight="1"':''}>${r.map((c,x)=>{if(c===''||c==null)return'';const ref=L(x)+(y+1),st=y===hr?1:s.bold&&s.bold.includes(y)?3:0;if(typeof c==='object')return`<c r="${ref}" s="4"><f>${X(c.f)}</f><v>${c.v}</v></c>`;if(typeof c==='number')return`<c r="${ref}" s="${s.plain&&s.plain.includes(x)?6:2}"><v>${c}</v></c>`;return`<c r="${ref}" t="inlineStr" s="${st||(/[\u0600-\u06ff]/.test(c)?5:0)}"><is><t xml:space="preserve">${X(c)}</t></is></c>`}).join('')}</row>`).join('');
@@ -578,7 +591,7 @@ async function take(st){tk++;const L=await Promise.all(st.plans.map(async id=>{i
  if(!first&&(moved||reds))close();
  if(first||moved||reds){refresh();rmap.draw()}else if(avail){if(!document.activeElement?.closest?.('#tb'))table();warList();live()}
  if(first||changed||moved||gone){log();dpage();gate()}
- if(gone)toast(gone+' You are no longer changing it. Your numbers are still on screen.',1)}
+ if(gone)toast(gone+' You are no longer changing it. Your numbers are still on screen.',1);tell()}
 const sync=()=>syncing??=(n=>S.api('/state').then(st=>n===tk?take(st):0))(tk).catch(e=>{if(e.code==='signin')return;if(!ready){ready=true;log();dpage()}$('offline').textContent='The shared plans could not be loaded. Trying again shortly.';$('offline').hidden=false}).finally(()=>{syncing=null});
 // after a change that the server has accepted: show the new state; if that fails, the next sync does
 const show=async st=>{try{await take(st)}catch{sync()}};
