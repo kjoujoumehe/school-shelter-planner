@@ -11,7 +11,7 @@
     $('meName').textContent = `${u.name}, ${ROLE[u.role]}`; $('toAdmin').hidden = u.role !== 'admin'; $('vo').hidden = u.role !== 'viewer'; $('wait').hidden = false;
     if (u.role === 'viewer' && location.hash === '#draft') location.hash = 'plan';
     const fail = () => { $('wait').textContent = 'The planner did not load. Reload the page.'; };
-    S.api('/guide').then((g) => { S.guide = g; const s = document.createElement('script'); s.src = 'planner.js?v=14'; s.onerror = fail; document.body.append(s); }).catch(fail);
+    S.api('/guide').then((g) => { S.guide = g; const s = document.createElement('script'); s.src = 'planner.js?v=16'; s.onerror = fail; document.body.append(s); }).catch(fail);
   }
   const submit = (form, go) => form.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = form.querySelector('button'); b.disabled = true; err('');

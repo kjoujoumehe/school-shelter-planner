@@ -18,7 +18,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;margin-top:12px}th{text
 ol{list-style:none;margin:8px 0 0;padding:0}ol li{display:grid;grid-template-columns:11em minmax(0,1fr);gap:4px 16px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}ol time{color:var(--mute);font-size:14px}
 #toast{position:fixed;inset:auto 16px 16px;margin:auto;max-width:460px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s;font-weight:500}#toast.on{opacity:1}#toast.bad{background:var(--red)}
 @media(max-width:820px){#kpi{grid-template-columns:1fr 1fr}#kpi div:nth-child(3){border-inline-start:0;padding-inline-start:0}#kpi div:nth-child(n+3){border-top:1px solid var(--line)}#add,.roles{grid-template-columns:1fr}thead{display:none}tr{display:block;border-bottom:1px solid var(--line);padding:10px 0}td{display:block;border:0;padding:4px 0}td .btn{justify-content:flex-start}ol li{grid-template-columns:1fr}}
-</style><link rel="stylesheet" href="site.css?v=6"></head>
+</style><link rel="stylesheet" href="site.css?v=8"></head>
 <body class="locked">
 <section id="gate" aria-labelledby="gt"><div class="gbox"><p class="gbrand">School shelter planner</p><h1 id="gt">Admin sign in</h1>
 <form id="gin"><label for="ge">Email<input id="ge" type="email" autocomplete="username" required></label><label for="gp">Password<input id="gp" type="password" autocomplete="current-password" required></label><button class="go">Sign in</button></form>
@@ -36,4 +36,4 @@ ol{list-style:none;margin:8px 0 0;padding:0}ol li{display:grid;grid-template-col
 <dl class="roles"><div><dt>Administrator</dt><dd>Does everything: war areas, plans, school availability, people and roles. Only administrators change the war areas. Only administrators approve or send back a submitted plan, activate directly, and remove the latest plan or mark it as carried out.</dd></div><div><dt>Planner</dt><dd>Designs plans and submits a plan for approval. Can change or delete their own submitted plan. Cannot approve, activate or remove plans.</dd></div><div><dt>Viewer</dt><dd>Designs a plan, sees approved plans and watches the animation. Cannot see the submitted plan, submit, copy or download the design.</dd></div></dl></section>
 <section><h2>Activity</h2><p class="m">The latest 60 changes, newest first.</p><ol id="act"></ol></section>
 </main><div id="toast" role="status"></div>
-<script src="config.js?v=2"></script><script src="session.js?v=7"></script><script src="admin.js?v=7"></script></body></html>
+<script src="config.js?v=2"></script><script src="session.js?v=9"></script><script src="admin.js?v=7"></script></body></html>

@@ -5,24 +5,11 @@
 .gbox form,dialog form{display:grid;gap:14px;margin:18px 0 10px}.gbox label,dialog label{display:grid;gap:4px;font-size:14px;font-weight:600}.gbox input,dialog input{width:100%;font-weight:400}
 .gbox .r:empty,dialog .r:empty{display:none}.gbox .r{margin-bottom:10px;font-weight:500}
 button.go,a.go{background:light-dark(#103c4c,#ffd84a);color:light-dark(#fff,#0e2a35);border-color:transparent}.gbox button.go{justify-content:center}
-#me{margin-inline-start:auto;display:flex;align-items:center;gap:14px;font-size:14px;color:var(--onm)}#me a{color:var(--key);font-weight:600;display:inline-flex;align-items:center;min-height:44px}#me button{background:none;border:0;color:var(--on);padding:0;font-size:14px}
-#people:focus-visible{outline-color:#0e2a35;outline-offset:-5px}#msg b,.msg b{color:var(--red)}
+#me{margin-inline-start:auto;display:flex;align-items:center;gap:14px;font-size:14px;color:var(--onm)}#me a{color:var(--key);font-weight:600;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}#me button{background:none;border:0;color:var(--on);padding:0;font-size:14px}
 #vo{background:var(--key);color:#0e2a35;padding:10px 20px;font-size:15px}
 .role-viewer [data-need=plan],body:not(.role-admin) [data-need=admin]{display:none!important}
-#editing{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:var(--field);border-radius:6px;padding:10px 14px;margin-top:12px}
 dialog textarea{width:100%;font:inherit;font-weight:400;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;resize:vertical}dialog p{margin-bottom:0}
 dialog{border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:min(440px,calc(100vw - 32px));padding:24px}dialog::backdrop{background:#09242fb3}dialog form{margin:0}
 select:disabled{opacity:1;color:var(--mute);appearance:none;border-color:transparent;padding:0;background:none}
 #me a,#me button{white-space:nowrap;flex:none}#me #meName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:1000px){#wmap{height:min(420px,58dvh)}}
-@media(max-width:600px){nav{flex-wrap:wrap;overflow:visible}#me{width:100%;margin:0;justify-content:flex-end;order:-1;border-bottom:1px solid var(--dl);min-height:44px}#me #meName{margin-inline-end:auto}}
-/* Plan page: choose the areas, test, then the result */
-#areas{display:grid;gap:8px;scroll-margin-top:8px}#areas p{margin:0}
-#test{width:100%;justify-content:center;min-height:60px;font-size:20px;margin-top:14px}#why,#wsum{margin-top:8px}#wsum{font-weight:600}
-#result{margin-top:20px;border-top:2px solid var(--line);padding-top:18px}#stale{font-weight:600}#map{scroll-margin:12px}
-aside #pq,aside #pc{width:100%;margin-top:4px;background:transparent;color:var(--on);border-color:var(--onm);font-weight:400}aside #pq::placeholder{color:var(--onm);opacity:1}#pc option{color:#0e2a35;background:#fff}
-#warbox label{font-size:14px;font-weight:600}#pmsg:empty,#pch:empty{display:none}
-#pch{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#pch button,#wx{min-height:36px;padding:0 10px;font-size:14px;font-weight:500;background:transparent;color:var(--ink);border-color:var(--mute)}#pch a{min-height:36px}#wx{justify-self:start}
-#people::placeholder{font-size:18px;font-weight:400;color:#4d646e}#pnote{font-size:14px;color:var(--onm);margin:0}
-#wmap{height:clamp(380px,calc(100dvh - 260px),720px)}@media(max-width:820px){#wmap{height:56dvh}}
-#v-plan #steps .n{min-height:36px}
+@media(max-width:600px){#me{margin-inline-start:auto;justify-content:flex-end;min-height:44px}}
