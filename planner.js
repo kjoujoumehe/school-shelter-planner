@@ -21,7 +21,9 @@ const students = s => (s.am || 0) + (s.pm || 0);
 const naturally = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
-const AREA = { B: 'Beirut', M: 'Mount Lebanon', N: 'North and Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', S: 'Saida', X: 'South, Nabatieh and Jezzine' };
+// the ministry's seven Regional Education Offices (REO). The school list still has Tyre and Jezzine under X
+const AREA = { B: 'Beirut', M: 'Mount Lebanon', N: 'North and Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', S: 'South', X: 'Nabatieh' };
+const IN_SOUTH = ['Saida', 'Tyre', 'Jezzine'];
 const AVAIL = { ok: 'Available', new: 'Renovated, protect', occ: 'Occupied now', off: 'Do not use' };
 const DAMAGE = { 2: 'Moderate', 3: 'Severe', 4: 'Destroyed or severe' };
 const ROLE = { green: 'Can become a shelter', orange: 'Shelter', blue: 'Teaching school', grey: 'Not available', war: 'War area' };
@@ -618,7 +620,7 @@ function clusterTable() {
   const all = clusterRows(), area = $('ca').value;
   const total = list => Object.fromEntries(CCOL.slice(1).map(([k]) => [k, list.reduce((t, r) => t + r[k], 0)]));
   redraw($('ct-th'), sortHead(CCOL, csort));
-  $('tt-th').innerHTML = CCOL.map(([, t], i) => `<th class="${i ? 'num' : ''}">${i ? t : 'Area'}</th>`).join('');
+  $('tt-th').innerHTML = CCOL.map(([, t], i) => `<th class="${i ? 'num' : ''}">${i ? t : 'REO'}</th>`).join('');
   $('tt-tb').innerHTML = Object.entries(AREA).map(([a, label]) =>
     `<tr>${rowCells(total(all.filter(r => r.region === a)), label)}</tr>`).join('') + `<tr class="tot">${rowCells(total(all), 'All of Lebanon')}</tr>`;
   const rows = all.filter(r => !area || r.region === area).sort((a, b) =>
@@ -1538,8 +1540,9 @@ function boot() {  if (!ADMIN && MAY) {
     $('ca').add(new Option(label, a));
     const group = document.createElement('optgroup');
     group.label = label;
-    group.append(new Option('All ' + label, a));
-    for (const c of [...new Set(D.filter(s => s.a === a).map(s => s.c))].sort()) if (c !== label) group.append(new Option(c, c));
+    group.append(new Option(`All ${label} REO`, a));
+    const cazas = [...new Set(D.filter(s => s.a === a).map(s => s.c))].sort();
+    if (cazas.length > 1) for (const c of cazas) group.append(new Option(c + ' caza', c));
     $('fa').append(group);
   }
   legend();
@@ -1553,7 +1556,10 @@ function boot() {  if (!ADMIN && MAY) {
 }
 (S.schools || S.api('/schools')).then(list => {
   D = list;
-  for (const s of D) by[s.id] = s;
+  for (const s of D) {
+    if (IN_SOUTH.includes(s.c)) s.a = 'S';
+    by[s.id] = s;
+  }
   $('wait').remove();
   boot();
 }).catch(e => {

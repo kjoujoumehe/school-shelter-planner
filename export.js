@@ -4,7 +4,7 @@
 window.Exports = (function () {
   'use strict';
 
-  const AREA = { S: 'Saida', B: 'Beirut', M: 'Mount Lebanon', N: 'North and Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', X: 'South, Nabatieh and Jezzine' };
+  const AREA = { S: 'South', B: 'Beirut', M: 'Mount Lebanon', N: 'North and Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', X: 'Nabatieh' };
 
   // Why a teaching school teaches, in words
   const REASON = {
@@ -229,7 +229,7 @@ window.Exports = (function () {
     return [
       { name: 'Summary', cols: [36, 96], rows: m.summary, head: -1, bold: [0] },
       { name: 'Shelters', cols: [14, 18, 16, 14, 11, 44, 9, 10, 12, 60],
-        rows: [['Step', 'Area', 'Caza', 'Cluster', 'CERD no.', 'School that becomes a shelter', 'Level', 'People', 'Students leaving', 'Works to check on site'], ...shelterRows],
+        rows: [['Step', 'REO', 'Caza', 'Cluster', 'CERD no.', 'School that becomes a shelter', 'Level', 'People', 'Students leaving', 'Works to check on site'], ...shelterRows],
         head: 0, plain: [0, 4] },
       { name: 'Who moves where', cols: [11, 40, 16, 11, 40, 11, 11, 11, 12, 18, 12, 40],
         rows: [['From CERD no.', 'From school', 'Cluster', 'To CERD no.', 'To school', 'Morning students', 'Afternoon students', 'Total', 'Way', 'Days', 'Km', 'Desk note'], ...moveRows],
@@ -238,7 +238,7 @@ window.Exports = (function () {
         rows: [['Building CERD no.', 'Building', 'Days', 'School CERD no.', 'School that attends', 'Morning students', 'Afternoon students', 'Total'], ...timeRows],
         head: 0, plain: [0, 3] },
       { name: 'Teaching schools', cols: [11, 40, 16, 16, 16, 12, 12, 10, 14, 50],
-        rows: [['CERD no.', 'School', 'Area', 'Caza', 'Cluster', 'Morning students', 'Afternoon students', 'Total', 'Way', 'Reason'], ...teachRows],
+        rows: [['CERD no.', 'School', 'REO', 'Caza', 'Cluster', 'Morning students', 'Afternoon students', 'Total', 'Way', 'Reason'], ...teachRows],
         head: 0, plain: [0] }
     ];
   }
@@ -704,7 +704,7 @@ window.Exports = (function () {
     // ---- tables
     newPage();
     heading('Shelters');
-    table([['Step', 34], ['Area', 84], ['Caza', 70], ['Cluster', 70], ['CERD no.', 46, 'r'], ['School', 150], ['Level', 40], ['People', 44, 'r'], ['Students leaving', 54, 'r'], ['Works to check on site', 190]],
+    table([['Step', 34], ['REO', 84], ['Caza', 70], ['Cluster', 70], ['CERD no.', 46, 'r'], ['School', 150], ['Level', 40], ['People', 44, 'r'], ['Students leaving', 54, 'r'], ['Works to check on site', 190]],
       m.shelters.map(s => [s.step, s.area, s.caza, s.cluster, s.cerd, s.name, s.level, fmt(s.people), fmt(s.leaving), s.works]));
     heading('Who moves where');
     table([['From CERD no.', 44, 'r'], ['From school', 120], ['Cluster', 70], ['To CERD no.', 44, 'r'], ['To school', 120], ['Morning', 46, 'r'], ['Afternoon', 50, 'r'], ['Total', 42, 'r'], ['Way', 60], ['Days', 120], ['km', 44, 'r'], ['Desk note', 110]],
@@ -713,7 +713,7 @@ window.Exports = (function () {
     table([['Building CERD no.', 60, 'r'], ['Building', 130], ['Days', 150], ['School CERD no.', 60, 'r'], ['School that attends', 130], ['Morning', 46, 'r'], ['Afternoon', 50, 'r']],
       m.timetable.map(r => [r.bCerd, r.bName, r.days, r.sCerd, r.sName, r.free ? '' : fmt(r.morning), r.free ? '' : fmt(r.afternoon)]));
     heading('Teaching schools');
-    table([['CERD no.', 46, 'r'], ['School', 160], ['Area', 80], ['Caza', 80], ['Cluster', 70], ['Morning', 46, 'r'], ['Afternoon', 50, 'r'], ['Way', 60], ['Reason', 200]],
+    table([['CERD no.', 46, 'r'], ['School', 160], ['REO', 80], ['Caza', 80], ['Cluster', 70], ['Morning', 46, 'r'], ['Afternoon', 50, 'r'], ['Way', 60], ['Reason', 200]],
       m.teaching.map(r => [r.cerd, r.name, r.area, r.caza, r.cluster, fmt(r.morning), fmt(r.afternoon), r.way, r.reason]));
 
     finish();
