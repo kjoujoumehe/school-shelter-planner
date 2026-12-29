@@ -22,9 +22,12 @@
   async function load() {
     try {
       const [st, us, ac] = await Promise.all([S.api('/state'), S.api('/admin/users'), S.api('/admin/activity')]); users = us.users; draw();
+      const war = st.status.war || (await S.api('/guide')).yl, wait = st.draft && st.draft.status === 'waiting';
+      $('wt').textContent = `${war.length} village${war.length === 1 ? ' is' : 's are'} in the war area now. Everyone sees a change as soon as you save it.`;
+      $('wp').hidden = !wait; if (wait) $('wq').textContent = `${st.draft.name}, by ${st.draft.by}: ${st.draft.people} people.`;
       $('kpi').innerHTML = [['Activated plans', st.plans.length], ['Plans waiting for approval', st.draft && st.draft.status === 'waiting' ? 1 : 0], ['People with access', users.filter((u) => u.active && u.ready).length], ['Links not used yet', users.filter((u) => u.active && !u.ready).length]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
       // technical lines are left out, and the server's word "draft" is shown as on the other pages
-      const plain = (t) => t.replace(/^Draft saved by/, 'Plan submitted by').replace(/^Draft updated by/, 'Submitted plan changed by').replace(/^Draft sent back by/, 'Submitted plan sent back by').replace(/^Draft deleted by/, 'Submitted plan deleted by').replace(/ set to occ by/, ' set to Occupied now by').replace(/ set to off by/, ' set to Do not use by').replace(/ set to new by/, ' set to Renovated, protect by').replace(/ set to ok by/, ' set to Available by');
+      const plain = (t) => t.replace(/^Red areas changed by/, 'War areas changed by').replace(/^Draft saved by/, 'Plan submitted by').replace(/^Draft updated by/, 'Submitted plan changed by').replace(/^Draft sent back by/, 'Submitted plan sent back by').replace(/^Draft deleted by/, 'Submitted plan deleted by').replace(/ set to occ by/, ' set to Occupied now by').replace(/ set to off by/, ' set to Do not use by').replace(/ set to new by/, ' set to Renovated, protect by').replace(/ set to ok by/, ' set to Available by');
       $('act').innerHTML = ac.activity.filter((a) => !/^(Draft file by|Plan by|Add files via upload|Create |Update |Delete )/.test(a.what)).map((a) => ({ ...a, what: plain(a.what) })).map((a) => `<li><time datetime="${esc(a.at)}">${esc(when(a.at))}</time><span>${esc(a.what)}</span></li>`).join('') || '<li>No activity yet.</li>';
     } catch (e) { toast(S.say(e, 'The admin page could not be loaded. Try again.'), 1); }
   }

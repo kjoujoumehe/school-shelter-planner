@@ -22,7 +22,7 @@ select:disabled{opacity:1;color:var(--mute);appearance:none;border-color:transpa
 #result{margin-top:20px;border-top:2px solid var(--line);padding-top:18px}#stale{font-weight:600}#map{scroll-margin:12px}
 aside #pq,aside #pc{width:100%;margin-top:4px;background:transparent;color:var(--on);border-color:var(--onm);font-weight:400}aside #pq::placeholder{color:var(--onm);opacity:1}#pc option{color:#0e2a35;background:#fff}
 #warbox label{font-size:14px;font-weight:600}#pmsg:empty,#pch:empty{display:none}
-#pch{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#pch button,#wx{min-height:36px;padding:0 10px;font-size:14px;font-weight:500;background:transparent;color:var(--on);border-color:var(--onm)}#pch a{min-height:36px}#wx{justify-self:start}
+#pch{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#pch button,#wx{min-height:36px;padding:0 10px;font-size:14px;font-weight:500;background:transparent;color:var(--ink);border-color:var(--mute)}#pch a{min-height:36px}#wx{justify-self:start}
 #people::placeholder{font-size:18px;font-weight:400;color:#4d646e}#pnote{font-size:14px;color:var(--onm);margin:0}
 #wmap{height:clamp(380px,calc(100dvh - 260px),720px)}@media(max-width:820px){#wmap{height:56dvh}}
 #v-plan #steps .n{min-height:36px}
