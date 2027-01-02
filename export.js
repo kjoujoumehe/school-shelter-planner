@@ -4,7 +4,7 @@
 window.Exports = (function () {
   'use strict';
 
-  const AREA = { S: 'South', B: 'Beirut', M: 'Mount Lebanon', N: 'North and Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', X: 'Nabatieh' };
+  const AREA = { S: 'South', B: 'Beirut', M: 'Mount Lebanon', N: 'North', A: 'Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', X: 'Nabatieh' };
 
   // Why a teaching school teaches, in words
   const REASON = {

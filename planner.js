@@ -21,8 +21,8 @@ const students = s => (s.am || 0) + (s.pm || 0);
 const naturally = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
-// the ministry's seven Regional Education Offices (REO). The school list still has Tyre and Jezzine under X
-const AREA = { B: 'Beirut', M: 'Mount Lebanon', N: 'North and Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', S: 'South', X: 'Nabatieh' };
+// the ministry's eight Regional Education Offices (REO). The school list still has Tyre and Jezzine under X, and Akkar under N
+const AREA = { B: 'Beirut', M: 'Mount Lebanon', N: 'North', A: 'Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', S: 'South', X: 'Nabatieh' };
 const IN_SOUTH = ['Saida', 'Tyre', 'Jezzine'];
 const AVAIL = { ok: 'Available', new: 'Renovated, protect', occ: 'Occupied now', off: 'Do not use' };
 const DAMAGE = { 2: 'Moderate', 3: 'Severe', 4: 'Destroyed or severe' };
@@ -1615,7 +1615,7 @@ function boot() {
 (S.schools || S.api('/schools')).then(list => {
   D = list;
   for (const s of D) {
-    if (IN_SOUTH.includes(s.c)) s.a = 'S';
+    if (IN_SOUTH.includes(s.c)) s.a = 'S'; else if (s.c === 'Akkar') s.a = 'A';
     by[s.id] = s;
   }
   $('wait').remove();

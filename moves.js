@@ -2,7 +2,7 @@
 // Draws into #v-moves from GET /view. The server decides what each person receives.
 window.Moves = (() => {
   const S = window.SHELTER, $ = (i) => document.getElementById(i);
-  const AREA = { B: 'Beirut', M: 'Mount Lebanon', N: 'North and Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', S: 'South', X: 'Nabatieh' }, ORDER = Object.keys(AREA);
+  const AREA = { B: 'Beirut', M: 'Mount Lebanon', N: 'North', A: 'Akkar', K: 'Bekaa', H: 'Baalbek-Hermel', S: 'South', X: 'Nabatieh' }, ORDER = Object.keys(AREA);
   const NOT_MOVED = { empty: 'Had no students, nothing moved', waiting: 'Waiting for a new school', war: 'In a war area, closed' };
   const AGAIN = 'Already a shelter, moved again';
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
