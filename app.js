@@ -13,7 +13,7 @@
     const fail = () => { $('wait').textContent = 'The planner did not load. Reload the page.'; };
     // asked for at once, so that the planner does not wait for one after the other
     S.schools = S.api('/schools'); S.schools.catch(() => {});
-    S.api('/guide').then((g) => { S.guide = g; const s = document.createElement('script'); s.src = 'planner.js?v=19'; s.onerror = fail; document.body.append(s); }).catch(fail);
+    S.api('/guide').then((g) => { S.guide = g; const s = document.createElement('script'); s.src = 'planner.js?v=20'; s.onerror = fail; document.body.append(s); }).catch(fail);
   }
   const submit = (form, go) => form.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = form.querySelector('button'); b.disabled = true; err('');

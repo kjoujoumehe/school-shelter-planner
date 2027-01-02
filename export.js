@@ -12,6 +12,7 @@ window.Exports = (function () {
     new: 'Renovated, so it is not used as a shelter',
     norating: 'Has no shelter level, so it always teaches',
     level: 'Its shelter level is not open yet',
+    nograde: 'Its grades are missing in the list, so its students cannot be moved and it cannot receive others',
     big: 'No other building can take its students',
     needed: 'Needed to seat everybody in the worst case'
   };
@@ -19,7 +20,7 @@ window.Exports = (function () {
   // Final light colours from the colour checker. The door of the orange house is passed to drawSymbol too.
   const COL = { green: '#08773b', orange: '#e07000', outl: '#5c2d00', door: '#5c2d00', blue: '#1b3f94', grey: '#747e85', war: '#f0c3bd', warl: '#a8301f', act: '#fde8ce', clu: '#eceee4', land: '#f8f8f5', sea: '#c9e1ec', edge: '#b3bfc0', ink: '#0e2a35', ring: '#ffffff', glyph: '#ffffff' };
 
-  const METHOD = 'Teaching schools are chosen first: the fewest schools that can seat everybody in the worst case, when buildings are shared in 2 + 2 + 2. ' +
+  const METHOD = 'Teaching schools are chosen first: the fewest schools that can seat everybody in the worst case, with the sharing of buildings that is open for each shelter level: 3 + 3, or also 2 + 2 + 2. ' +
     'Each school that becomes a shelter moves all its students, as a whole, to one teaching school in the same cluster. ' +
     'Schools share a building by days and never mix: in 3 + 3 two schools share it, one on Monday to Wednesday and the other on Thursday to Saturday; in 2 + 2 + 2 three schools share it, two days each. ' +
     'Secondary students only go to schools with big desks. Only shelter levels that are open are used. Check every building on site before use.';
@@ -39,21 +40,22 @@ window.Exports = (function () {
   // A school with students teaches in its own building (slot 0); every guest placed there takes a slot
   const owns = (ctx, id) => { const s = ctx.by[id]; return !!s && num(s.am) + num(s.pm) > 0; };
   // Slots in use in a building, counted as the planner does (inBuilding in planner.js, parts in engine.js)
-  function slotsIn(ctx, h) {
+  function slotsIn(ctx, h, world) {
     const used = new Set();
     if (owns(ctx, h)) used.add(0);
-    for (const p of Object.values(ctx.after.placed || {})) if (String(p.h) === String(h)) used.add(p.slot);
+    for (const p of Object.values(world.placed || {})) if (String(p.h) === String(h)) used.add(p.slot);
     return used;
   }
   // Schools that share the building in its days: the largest used slot + 1, at most 3.
   // An emptied slot keeps its days, so the others do not change days.
-  function partsOf(ctx, h) {
-    const used = slotsIn(ctx, h);
+  function partsOf(ctx, h, world = ctx.after) {
+    const used = slotsIn(ctx, h, world);
     return used.size ? Math.min(3, Math.max(used.size, Math.max(...used) + 1)) : 0;
   }
-  const way = (ctx, h) => E().WAY[clamp(partsOf(ctx, h))] || '';
-  const days = (ctx, h, slot) => (E().DAYS[clamp(partsOf(ctx, h))] || [])[slot] || '';
-
+  const way = (ctx, h, world) => E().WAY[clamp(partsOf(ctx, h, world))] || '';
+  const days = (ctx, h, slot, world) => (E().DAYS[clamp(partsOf(ctx, h, world))] || [])[slot] || '';
+  const GONE = 'Host no longer available';
+  const count = (n, one, many) => fmt(n) + ' ' + (n === 1 ? one : many);
   // Map projection: the same as the planner, in kilometres
   const proj = s => [(s.x - 35.4) * 92.6, -(s.y - 33.7) * 110.9];
 
@@ -100,8 +102,11 @@ window.Exports = (function () {
       const key = from.id + '>' + to.id + (again ? '>again' : '');
       let r = rowFor.get(key);
       if (!r) {
-        r = { fromCerd: from.id, fromName: from.n, cluster: from.k, toCerd: to.id, toName: to.n,
-          morning: 0, afternoon: 0, total: 0, way: way(ctx, to.id), days: days(ctx, to.id, g.slot), km: km(g.d), desk };
+        // with the schools available today the host may be lost: then there are no days to show
+        const q = (after.placed || {})[from.id], gone = !q || String(q.h) !== String(to.id);
+        const C = after.clusters[from.k || 'No cluster'], red = !!C && C.role[from.id] === 'war'; // its own village is a war area: the school is gone, not the host
+        r = { fromCerd: from.id, fromName: from.n, cluster: from.k, toCerd: to.id, toName: to.n, places: num(to.cap), gone, red,
+          morning: 0, afternoon: 0, total: 0, way: gone ? 'None' : way(ctx, to.id), days: gone ? (red ? 'In a war area, not counted' : GONE) : days(ctx, to.id, g.slot), km: km(g.d), desk };
         rowFor.set(key, r);
         moveRows.push(r);
       }
@@ -111,7 +116,11 @@ window.Exports = (function () {
       r.total += n;
     };
     moves.forEach(mv => (mv.go || []).forEach(g => addMove(S(mv.id), S(g.h), g, g.desk ? 'Check the desks first.' : '', false)));
-    stu.forEach(g => addMove(S(g.home), S(g.h), g, 'Moved again: its earlier host can no longer take it.', true));
+    stu.forEach(g => {
+      const from = S(g.home), to = S(g.h);
+      const desk = g.desk === undefined ? E().deskNote(from, to) : g.desk; // older records do not say it
+      addMove(from, to, g, 'Moved again: its earlier host can no longer take it.' + (desk ? ' Check the desks first.' : ''), true);
+    });
 
     // Timetables: every teaching building of the plan's clusters with more than one school in its days.
     // An empty slot is a row marked Free.
@@ -146,10 +155,77 @@ window.Exports = (function () {
       (C.teach || []).forEach(t => {
         if (seen.has(String(t))) return;
         seen.add(String(t));
-        const s = S(t);
-        teaching.push({ cerd: s.id, name: s.n, area: area(s), caza: s.c, cluster: s.k, morning: num(s.am), afternoon: num(s.pm),
+        const s = S(t), most = Math.max(num(s.am), num(s.pm)), places = num(s.cap);
+        teaching.push({ places, full: places && most > places ? `More own students than places: ${fmt(most)} in one shift, ${fmt(places)} places` : '', cerd: s.id, name: s.n, area: area(s), caza: s.c, cluster: s.k, morning: num(s.am), afternoon: num(s.pm),
           way: way(ctx, t), shared: partsOf(ctx, t), reason: REASON[(C.why || {})[t]] || '' });
       });
+    });
+
+    const inPlan = new Set(names);
+    const studentsOf = s => num(s.am) + num(s.pm);
+    const nameNo = s => s.n + ' (' + s.id + ')';
+
+    // Where a school learns in a world, and on which days
+    const placeIn = (world, id) => {
+      const q = (world.placed || {})[id];
+      if (q) return { h: q.h, days: days(ctx, q.h, q.slot, world), way: way(ctx, q.h, world) };
+      if ((world.homeless || []).some(g => String(g.id) === String(id))) return null;
+      const C = world.clusters[S(id).k || 'No cluster'], role = C && C.role[id];
+      return role === 'war' ? { h: id, days: 'In a war area', way: '', role } : role === 'orange' ? null : { h: id, days: days(ctx, id, 0, world), way: way(ctx, id, world), role };
+    };
+
+    // An activated plan against the situation today: every school with students in the plan's clusters
+    // whose place or days are no longer what this file says, also teaching schools that took somebody in later
+    const now = ctx.no ? ctx.now || null : null;
+    const changed = [], warShelters = [];
+    if (now) {
+      const fromFile = new Map(moveRows.map(r => [String(r.fromCerd), { h: r.toCerd, days: r.days }]));
+      const words = q => (!q ? 'No place now' : q.role === 'grey' ? 'The building is not available' : q.role === 'war' ? 'In a war area' : q.days);
+      names.forEach(name => ((after.clusters[name] || {}).schools || []).forEach(s => {
+        if (!studentsOf(s)) return;
+        const file = fromFile.get(String(s.id)) || placeIn(after, s.id), q = placeIn(now, s.id);
+        if (!file && !q) return; // had no place and has none: in the list of schools without a place
+        if (file && q && String(file.h) === String(q.h) && words(file) === words(q)) return;
+        changed.push({ cerd: s.id, name: s.n, cluster: s.k, students: studentsOf(s), toCerd: file ? S(file.h).id : '', toName: file ? S(file.h).n : 'No place', days: file ? words(file) : 'No place',
+          nowCerd: q ? S(q.h).id : '', nowName: q ? S(q.h).n : 'No place now', nowDays: words(q) });
+      }));
+      // shelters of this plan that are in a war area today
+      const lost = new Map((now.lost || []).map(r => [String(r.id), r.people]));
+      moves.concat(reuse).forEach(mv => {
+        if (!lost.has(String(mv.id))) return;
+        const s = S(mv.id);
+        warShelters.push({ cerd: s.id, name: s.n, cluster: s.k, people: num(lost.get(String(mv.id))), students: studentsOf(s),
+          place: !studentsOf(s) ? 'No students' : 'Not counted any more: their village is in a war area, and no place is kept for them' });
+      });
+    }
+
+    // Schools of these clusters with no place: after this plan or, for a file made later, all of them today
+    const without = ((now || after).homeless || []).map(g => S(g.id)).filter(s => inPlan.has(s.k) && studentsOf(s) > 0)
+      .map(s => ({ cerd: s.id, name: s.n, area: area(s), caza: s.c, cluster: s.k, morning: num(s.am), afternoon: num(s.pm) }));
+    const noPlaceIds = new Set(without.map(r => String(r.cerd)));
+    // Schools that were in a building before this plan and get other days because of it
+    const newDays = [];
+    names.forEach(name => ((after.clusters[name] || {}).teach || []).forEach(h => {
+      const was = partsOf(ctx, h, before), is = partsOf(ctx, h);
+      if (!was || was === is) return;
+      const row = (id, slot) => newDays.push({ bCerd: S(h).id, bName: S(h).n, sCerd: S(id).id, sName: S(id).n, students: studentsOf(S(id)), old: days(ctx, h, slot, before), now: days(ctx, h, slot) });
+      if (owns(ctx, h)) row(h, 0);
+      Object.entries(before.placed || {}).filter(([id, q]) => String(q.h) === String(h) && after.placed[id] && String(after.placed[id].h) === String(h))
+        .sort((a, b) => a[1].slot - b[1].slot).forEach(([id, q]) => row(id, q.slot));
+    }));
+
+    // Where all students of each cluster are, every school counted once, so that the file adds up
+    const moving = new Set(moveRows.filter(r => !r.gone).map(r => String(r.fromCerd)));
+    const totals = names.filter(name => after.clusters[name]).map(name => {
+      const C = after.clusters[name], t = { name, move: 0, earlier: 0, none: 0, teach: 0, stay: 0, unused: 0, war: 0 };
+      for (const s of C.schools) {
+        const n = studentsOf(s), role = C.role[s.id];
+        const where = moving.has(String(s.id)) ? 'move' : after.placed[s.id] ? 'earlier' : (after.homeless || []).some(g => g.id === s.id) ? 'none'
+          : role === 'war' ? 'war' : role === 'blue' ? 'teach' : role === 'green' ? 'stay' : role === 'grey' ? 'unused' : 'none';
+        t[where] += n;
+      }
+      t.total = t.move + t.earlier + t.none + t.teach + t.stay + t.unused;
+      return t;
     });
 
     // Summary figures
@@ -158,26 +234,37 @@ window.Exports = (function () {
     const shared2 = teaching.filter(r => r.shared === 2).length;
     const shared3 = teaching.filter(r => r.shared === 3).length;
     const levels = plan.levels || after.levels || ['3'];
-    const levelLine = 'Shelter levels open: ' + (levels.length === 1 ? 'P' + levels[0] + ' only' : levels.map(l => 'P' + l).join(', '));
+    const levelLine = window.Engine.levelsText(levels, plan.three || levels); // older plans: every level could use 2 + 2 + 2
     const war = (plan.war || []).map(vn);
     const dt = plan.at ? new Date(plan.at) : null;
     const day = dt ? dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + ' at ' + dt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
     const no = ctx.no || 0;
     const title = no ? 'School shelter plan ' + no : 'School shelter plan';
-    const status = no ? (day ? 'Approved on ' + day : 'Approved') : (day ? 'Not approved yet. Made on ' + day : 'Not approved yet');
+    const status = no ? (day ? 'Activated on ' + day : 'Activated') : (day ? 'Not activated yet. Made on ' + day : 'Not activated yet');
     const last = n => Math.max(2, n + 1);
     const before2 = sum(Object.values(before.shelters || {}), s => s.people);
     const after2 = sum(Object.values(after.shelters || {}), s => s.people);
 
-    // An approved plan is shown with today's availability of the schools, so say when that was
-    const pulled = no ? 'Days and places are shown with the situation of ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + '.' : '';
+    // An activated plan is worked out with today's availability of the schools, but without the plans after it
+    const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const pulled = !no ? '' : 'Days and places are as this plan left them, with the schools available on ' + today + '. Later plans and later war areas are not in them.' +
+      (!now ? '' : changed.length || warShelters.length || without.length ? ' The warnings say what is true today.' : ' Nothing in them has changed until today.');
+    const gone = moveRows.filter(r => r.gone && !r.red);
+    const warnings = [];
+    if (changed.length) warnings.push(['This plan has changed since: ' + count(changed.length, 'school has', 'schools have') + ' another place or other days today, or no place.', 'Changed since']);
+    if (without.length) warnings.push([count(without.length, 'school', 'schools') + ' (' + count(sum(without, r => r.morning + r.afternoon), 'student', 'students') + ') ' + (without.length === 1 ? 'has' : 'have') + ' no place ' + (now ? 'today' : 'after this plan') + '.', 'Without a place']);
+    if (warShelters.length) warnings.push([count(warShelters.length, 'shelter', 'shelters') + ' of this plan, for ' + count(sum(warShelters, r => r.people), 'person', 'people') + ', ' + (warShelters.length === 1 ? 'is' : 'are') + ' in a war area now and can no longer be used.', 'Shelters in war areas']);
     const summary = [
-      [title + '. ' + status], [levelLine], ...(pulled ? [[pulled]] : []), [''],
+      [title + '. ' + status], [levelLine], ...(pulled ? [[pulled]] : []), ...warnings.map(w => ['WARNING: ' + w[0] + ' See the sheet ' + w[1] + '.']), [''],
       ['Clusters', names.length],
       ['Cluster names', names.join(', ') || 'None'],
       ['People housed', { f: `SUM('Shelters'!H2:H${last(shelters.length)})`, v: people }],
       ['Schools that become shelters', moves.length],
       ['Students who move', { f: `SUM('Who moves where'!H2:H${last(moveRows.length)})`, v: movers }],
+      ...(gone.length ? [['Of these, their host is no longer available', sum(gone, r => r.total)]] : []),
+      ['Students who stay in schools not chosen', sum(totals, r => r.stay)],
+      ['Students of occupied, closed or unused schools', sum(totals, r => r.unused)],
+      ['All students of these clusters', sum(totals, r => r.total)],
       ['Teaching schools in 3 + 3', shared2],
       ['Teaching schools in 2 + 2 + 2', shared3],
       ['People housed before this plan', before2],
@@ -193,7 +280,7 @@ window.Exports = (function () {
       ['Students who move', fmt(movers)],
       ['Teaching schools in 3 + 3', fmt(shared2)],
       ['Teaching schools in 2 + 2 + 2', fmt(shared3)],
-      ['Shelter levels open', levels.length === 1 ? 'P' + levels[0] + ' only' : levels.map(l => 'P' + l).join(', ')],
+      ['Shelter levels open', levelLine.replace('Shelter levels open: ', '').replace(/\), /g, '),\n')], // one level on each line
       ['War villages', fmt(war.length)],
       ['People housed before this plan', fmt(before2)]
     ];
@@ -207,7 +294,7 @@ window.Exports = (function () {
       b222: teaching.filter(r => r.cluster === name && r.shared === 3).length
     });
 
-    return { title, status, levelLine, pulled, names, shelters, moveRows, timetable, teaching, summary, facts, war, people, movers, no, day, clusterNums };
+    return { warnings, warShelters, changed, without, noPlaceIds, newDays, totals, nameNo, title, status, levelLine, pulled, names, shelters, moveRows, timetable, teaching, summary, facts, war, people, movers, no, day, clusterNums };
   }
 
   // ---- Excel: a small workbook writer (stored zip, inline text, live totals)
@@ -216,7 +303,7 @@ window.Exports = (function () {
     const shelterRows = m.shelters.map(s => [s.step, s.area, s.caza, s.cluster, s.cerd, s.name, s.level, s.people, s.leaving, s.works]);
     const moveRows = m.moveRows.map((r, i) => {
       const y = i + 2;
-      return [r.fromCerd, r.fromName, r.cluster, r.toCerd, r.toName, r.morning, r.afternoon, { f: `F${y}+G${y}`, v: r.total }, r.way, r.days, r.km, r.desk];
+      return [r.fromCerd, r.fromName, r.cluster, r.toCerd, r.toName, r.morning, r.afternoon, { f: `F${y}+G${y}`, v: r.total }, r.way, r.days, r.km, r.desk, r.places];
     });
     const timeRows = m.timetable.map((r, i) => {
       const y = i + 2;
@@ -224,22 +311,38 @@ window.Exports = (function () {
     });
     const teachRows = m.teaching.map((r, i) => {
       const y = i + 2;
-      return [r.cerd, r.name, r.area, r.caza, r.cluster, r.morning, r.afternoon, { f: `F${y}+G${y}`, v: r.morning + r.afternoon }, r.way, r.reason];
+      return [r.cerd, r.name, r.area, r.caza, r.cluster, r.morning, r.afternoon, { f: `F${y}+G${y}`, v: r.morning + r.afternoon }, r.way, r.reason, r.places, r.full];
     });
     return [
-      { name: 'Summary', cols: [36, 96], rows: m.summary, head: -1, bold: [0] },
+      { name: 'Summary', cols: [44, 96], rows: m.summary, head: -1, bold: m.summary.map((r, i) => (!i || String(r[0]).startsWith('WARNING: ') ? i : -1)) },
       { name: 'Shelters', cols: [14, 18, 16, 14, 11, 44, 9, 10, 12, 60],
         rows: [['Step', 'REO', 'Caza', 'Cluster', 'CERD no.', 'School that becomes a shelter', 'Level', 'People', 'Students leaving', 'Works to check on site'], ...shelterRows],
         head: 0, plain: [0, 4] },
-      { name: 'Who moves where', cols: [11, 40, 16, 11, 40, 11, 11, 11, 12, 18, 12, 40],
-        rows: [['From CERD no.', 'From school', 'Cluster', 'To CERD no.', 'To school', 'Morning students', 'Afternoon students', 'Total', 'Way', 'Days', 'Km', 'Desk note'], ...moveRows],
+      { name: 'Who moves where', cols: [11, 40, 16, 11, 40, 11, 11, 11, 12, 24, 12, 40, 14],
+        rows: [['From CERD no.', 'From school', 'Cluster', 'To CERD no.', 'To school', 'Morning students', 'Afternoon students', 'Total', 'Way', 'Days', 'Km', 'Desk note', 'Places of the receiving building'], ...moveRows],
         head: 0, plain: [0, 3] },
       { name: 'Timetables', cols: [12, 40, 30, 12, 40, 12, 12, 10],
         rows: [['Building CERD no.', 'Building', 'Days', 'School CERD no.', 'School that attends', 'Morning students', 'Afternoon students', 'Total'], ...timeRows],
         head: 0, plain: [0, 3] },
-      { name: 'Teaching schools', cols: [11, 40, 16, 16, 16, 12, 12, 10, 14, 50],
-        rows: [['CERD no.', 'School', 'REO', 'Caza', 'Cluster', 'Morning students', 'Afternoon students', 'Total', 'Way', 'Reason'], ...teachRows],
-        head: 0, plain: [0] }
+      { name: 'Teaching schools', cols: [11, 40, 16, 16, 16, 12, 12, 10, 14, 50, 10, 44],
+        rows: [['CERD no.', 'School', 'REO', 'Caza', 'Cluster', 'Morning students', 'Afternoon students', 'Total', 'Way', 'Reason', 'Places in one shift', 'Check'], ...teachRows],
+        head: 0, plain: [0] },
+      { name: 'Cluster totals', cols: [20, 14, 14, 14, 14, 14, 16, 14, 16],
+        rows: [['Cluster', 'Move in this plan', 'Moved by earlier plans', 'Without a place', 'Own students of teaching schools', 'Stay in schools not chosen', 'In occupied, closed or unused schools', 'All students', 'In war areas, not counted'],
+          ...m.totals.map((r, i) => [r.name, r.move, r.earlier, r.none, r.teach, r.stay, r.unused, { f: `SUM(B${i + 2}:G${i + 2})`, v: r.total }, r.war])],
+        head: 0 },
+      ...(m.changed.length ? [{ name: 'Changed since', cols: [11, 40, 16, 10, 12, 40, 24, 12, 40, 28],
+        rows: [['CERD no.', 'School', 'Cluster', 'Students', 'This file: CERD no.', 'This file: learns in', 'This file: days', 'Today: CERD no.', 'Today: learns in', 'Today: days'],
+          ...m.changed.map(r => [r.cerd, r.name, r.cluster, r.students, r.toCerd, r.toName, r.days, r.nowCerd, r.nowName, r.nowDays])], head: 0, plain: [0, 4, 7] }] : []),
+      ...(m.warShelters.length ? [{ name: 'Shelters in war areas', cols: [11, 40, 16, 12, 12, 70],
+        rows: [['CERD no.', 'Shelter no longer usable', 'Cluster', 'People who were there', 'Students', 'Its students'],
+          ...m.warShelters.map(r => [r.cerd, r.name, r.cluster, r.people, r.students, r.place])], head: 0, plain: [0] }] : []),
+      ...(m.without.length ? [{ name: 'Without a place', cols: [11, 40, 18, 16, 16, 12, 12, 10],
+        rows: [['CERD no.', 'School', 'REO', 'Caza', 'Cluster', 'Morning students', 'Afternoon students', 'Total'],
+          ...m.without.map((r, i) => [r.cerd, r.name, r.area, r.caza, r.cluster, r.morning, r.afternoon, { f: `F${i + 2}+G${i + 2}`, v: r.morning + r.afternoon }])], head: 0, plain: [0] }] : []),
+      ...(m.newDays.length ? [{ name: 'New days', cols: [12, 40, 12, 40, 10, 26, 26],
+        rows: [['Building CERD no.', 'Building', 'School CERD no.', 'School whose days change', 'Students', 'Days before this plan', 'New days'],
+          ...m.newDays.map(r => [r.bCerd, r.bName, r.sCerd, r.sName, r.students, r.old, r.now])], head: 0, plain: [0, 2] }] : [])
     ];
   }
 
@@ -508,6 +611,13 @@ window.Exports = (function () {
       x.globalAlpha = 1;
     };
 
+    // The open levels in the corner of a map, on as many lines as they need
+    const levelNote = (X, Y, w) => {
+      x.font = font(600, 9);
+      const whole = m.levelLine.replace(/ (?=\(|[^(]*\))/g, '\u00a0'); // a level is never cut in two
+      wrap(whole, w).forEach((s, i) => text(s, X, Y + i * 12, w, 'left', COL.ink));
+    };
+
     // Legend strip along the bottom of a map box
     const legend = (X0, Y0, mw, mh, withArrow) => {
       x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(X0, Y0 + mh - 34, mw, 34);
@@ -561,7 +671,7 @@ window.Exports = (function () {
       }
       x.restore();
       legend(X0, Y0, mw, mh, false);
-      x.font = font(600, 9); text(m.levelLine, X0 + 8, Y0 + 14, mw - 16, 'left', COL.ink);
+      levelNote(X0 + 8, Y0 + 14, mw - 16);
     };
 
     // One map page: a cluster, fitted with a margin; every school with its symbol and CERD number
@@ -630,7 +740,10 @@ window.Exports = (function () {
         }
       }
       for (const [a, b] of links) arrow(byId.get(a).d, byId.get(b).d);
-      for (const n of nodes) symbol(n.role, n.d[0], n.d[1], 6);
+      for (const n of nodes) {
+        symbol(n.role, n.d[0], n.d[1], 6);
+        if (m.noPlaceIds.has(String(n.id))) { x.strokeStyle = COL.warl; x.lineWidth = 2; x.setLineDash([3, 2]); x.beginPath(); x.arc(n.d[0], n.d[1], 11, 0, 7); x.stroke(); x.setLineDash([]); }
+      }
 
       // CERD numbers: only where they cover no symbol and no other number
       x.font = font(700, 8); x.textAlign = 'left'; x.direction = 'ltr';
@@ -653,8 +766,8 @@ window.Exports = (function () {
       x.restore();
 
       // corner note and scale bar
-      x.font = font(600, 9); text(m.levelLine, X0 + 8, Y0 + 14, mw - 16, 'left', COL.ink);
       const L = nice(120 / z), len = L * z, bx = X0 + mw - len - 16, by = Y0 + 22;
+      levelNote(X0 + 8, Y0 + 14, bx - X0 - 24);
       x.strokeStyle = COL.ink; x.lineWidth = 1.2;
       x.beginPath(); x.moveTo(bx, by); x.lineTo(bx + len, by); x.moveTo(bx, by - 4); x.lineTo(bx, by + 4); x.moveTo(bx + len, by - 4); x.lineTo(bx + len, by + 4); x.stroke();
       x.font = font(400, 8.5); text(L + ' km', bx, by - 6, len, 'left', COL.ink);
@@ -666,6 +779,15 @@ window.Exports = (function () {
     para(m.title + '. ' + m.status, MG, PW - 2 * MG, 20, 700, '#103c4c');
     y += 6;
     if (m.pulled) para(m.pulled, MG, PW - 2 * MG, 10, 400, '#4d646e');
+    const TABLE = { 'Changed since': 'This plan has changed since', 'Without a place': 'Schools without a place', 'Shelters in war areas': 'Shelters in a war area now' };
+    // warnings in a box of their own, before anything else
+    if (m.warnings.length) {
+      y += 8;
+      const y0 = y;
+      for (const [s, where] of m.warnings) para('Warning. ' + s + ' See the table "' + TABLE[where] + '".', MG + 10, PW - 2 * MG - 20, 11, 700, COL.warl);
+      y += 8;
+      x.strokeStyle = COL.warl; x.lineWidth = 1.5; x.strokeRect(MG, y0, PW - 2 * MG, y - y0);
+    }
     y += 10;
     const top = y, mw = 430, mh = PH - MG - 30 - top;
     countryMap(MG, top, mw, mh);
@@ -674,7 +796,8 @@ window.Exports = (function () {
     for (const [k, v] of m.facts) {
       fy += 17;
       x.font = font(400, 10); text(k, fx, fy, fw - 70, 'left', COL.ink);
-      x.font = font(700, 11); text(String(v), fx, fy, fw, 'right', COL.ink);
+      x.font = font(700, 11);
+      String(v).split('\n').forEach((s, i) => { if (i) fy += 14; text(s, fx, fy, fw, 'right', COL.ink); });
       x.strokeStyle = '#cfdadf'; x.lineWidth = .6;
       x.beginPath(); x.moveTo(fx, fy + 6); x.lineTo(PW - MG, fy + 6); x.stroke();
       fy += 3;
@@ -697,24 +820,49 @@ window.Exports = (function () {
       const k = m.clusterNums(name);
       para(`People it can house: ${fmt(k.people)}. Shelters: ${fmt(k.shelters)}. Students who move: ${fmt(k.moved)}. Teaching buildings in 3 + 3: ${fmt(k.b33)}. In 2 + 2 + 2: ${fmt(k.b222)}.`, MG, PW - 2 * MG, 10.5, 400, COL.ink);
       const C = ctx.after.clusters[name];
+      const lost = C ? C.schools.filter(s => m.noPlaceIds.has(String(s.id))) : [];
+      if (lost.length) para('No place for the students of (red ring): ' + lost.map(s => s.id).join(', ') + '.', MG, PW - 2 * MG, 10, 700, COL.warl, 2);
       const unplaced = C ? (C.schools || []).filter(s => !s.x).map(s => s.id) : [];
-      if (unplaced.length) para('No map position, so not drawn here: ' + unplaced.join(', ') + '.', MG, PW - 2 * MG, 9, 400, '#4d646e', 3);
+      if (unplaced.length) para('No map position, so not drawn here: ' + unplaced.join(', ') + '.', MG, PW - 2 * MG, 9, 400, '#4d646e', lost.length ? 2 : 3);
     }
 
     // ---- tables
     newPage();
+    if (m.changed.length) {
+      heading('This plan has changed since');
+      table([['CERD no.', 46, 'r'], ['School', 130], ['Cluster', 64], ['Students', 46, 'r'], ['This file says', 180], ['Days in this file', 100], ['True today', 180], ['Days today', 110]],
+        m.changed.map(r => [r.cerd, r.name, r.cluster, fmt(r.students), r.toCerd === '' ? r.toName : m.nameNo({ n: r.toName, id: r.toCerd }), r.days, r.nowCerd === '' ? r.nowName : m.nameNo({ n: r.nowName, id: r.nowCerd }), r.nowDays]));
+    }
+    if (m.warShelters.length) {
+      heading('Shelters in a war area now');
+      table([['CERD no.', 46, 'r'], ['Shelter no longer usable', 180], ['Cluster', 80], ['People who were there', 70, 'r'], ['Students', 50, 'r'], ['Its students', 330]],
+        m.warShelters.map(r => [r.cerd, r.name, r.cluster, fmt(r.people), fmt(r.students), r.place]));
+    }
+    if (m.without.length) {
+      heading('Schools without a place');
+      table([['CERD no.', 46, 'r'], ['School', 200], ['REO', 90], ['Caza', 90], ['Cluster', 80], ['Morning', 50, 'r'], ['Afternoon', 50, 'r'], ['Total', 50, 'r']],
+        m.without.map(r => [r.cerd, r.name, r.area, r.caza, r.cluster, fmt(r.morning), fmt(r.afternoon), fmt(r.morning + r.afternoon)]));
+    }
     heading('Shelters');
     table([['Step', 34], ['REO', 84], ['Caza', 70], ['Cluster', 70], ['CERD no.', 46, 'r'], ['School', 150], ['Level', 40], ['People', 44, 'r'], ['Students leaving', 54, 'r'], ['Works to check on site', 190]],
       m.shelters.map(s => [s.step, s.area, s.caza, s.cluster, s.cerd, s.name, s.level, fmt(s.people), fmt(s.leaving), s.works]));
     heading('Who moves where');
-    table([['From CERD no.', 44, 'r'], ['From school', 120], ['Cluster', 70], ['To CERD no.', 44, 'r'], ['To school', 120], ['Morning', 46, 'r'], ['Afternoon', 50, 'r'], ['Total', 42, 'r'], ['Way', 60], ['Days', 120], ['km', 44, 'r'], ['Desk note', 110]],
-      m.moveRows.map(r => [r.fromCerd, r.fromName, r.cluster, r.toCerd, r.toName, fmt(r.morning), fmt(r.afternoon), fmt(r.total), r.way, r.days, r.km === 'Not known' ? r.km : r.km.toFixed(1), r.desk]));
+    table([['From CERD no.', 44, 'r'], ['From school', 120], ['Cluster', 70], ['To CERD no.', 44, 'r'], ['To school', 120], ['Places there', 42, 'r'], ['Morning', 48, 'r'], ['Afternoon', 58, 'r'], ['Total', 42, 'r'], ['Way', 60], ['Days', 120], ['km', 44, 'r'], ['Desk note', 110]],
+      m.moveRows.map(r => [r.fromCerd, r.fromName, r.cluster, r.toCerd, r.toName, fmt(r.places), fmt(r.morning), fmt(r.afternoon), fmt(r.total), r.way, r.days, r.km === 'Not known' ? r.km : r.km.toFixed(1), r.desk]));
     heading('Timetables');
     table([['Building CERD no.', 60, 'r'], ['Building', 130], ['Days', 150], ['School CERD no.', 60, 'r'], ['School that attends', 130], ['Morning', 46, 'r'], ['Afternoon', 50, 'r']],
       m.timetable.map(r => [r.bCerd, r.bName, r.days, r.sCerd, r.sName, r.free ? '' : fmt(r.morning), r.free ? '' : fmt(r.afternoon)]));
+    if (m.newDays.length) {
+      heading('Schools whose days change');
+      table([['Building CERD no.', 60, 'r'], ['Building', 150], ['School CERD no.', 60, 'r'], ['School', 150], ['Students', 50, 'r'], ['Days before this plan', 130], ['New days', 130]],
+        m.newDays.map(r => [r.bCerd, r.bName, r.sCerd, r.sName, fmt(r.students), r.old, r.now]));
+    }
     heading('Teaching schools');
-    table([['CERD no.', 46, 'r'], ['School', 160], ['REO', 80], ['Caza', 80], ['Cluster', 70], ['Morning', 46, 'r'], ['Afternoon', 50, 'r'], ['Way', 60], ['Reason', 200]],
-      m.teaching.map(r => [r.cerd, r.name, r.area, r.caza, r.cluster, fmt(r.morning), fmt(r.afternoon), r.way, r.reason]));
+    table([['CERD no.', 46, 'r'], ['School', 160], ['REO', 80], ['Caza', 80], ['Cluster', 70], ['Morning', 46, 'r'], ['Afternoon', 50, 'r'], ['Places', 42, 'r'], ['Way', 60], ['Reason', 200]],
+      m.teaching.map(r => [r.cerd, r.name, r.area, r.caza, r.cluster, fmt(r.morning), fmt(r.afternoon), fmt(r.places), r.way, r.reason + (r.full ? '. ' + r.full : '')]));
+    heading('Students of each cluster');
+    table([['Cluster', 100], ['Move in this plan', 60, 'r'], ['Moved by earlier plans', 60, 'r'], ['Without a place', 60, 'r'], ['Own students of teaching schools', 80, 'r'], ['Stay in schools not chosen', 70, 'r'], ['In occupied, closed or unused schools', 80, 'r'], ['All students', 60, 'r'], ['In war areas, not counted', 70, 'r']],
+      m.totals.map(r => [r.name, r.move, r.earlier, r.none, r.teach, r.stay, r.unused, r.total, r.war].map((v, i) => (i ? fmt(v) : v))));
 
     finish();
     return pages;
@@ -751,7 +899,7 @@ window.Exports = (function () {
     const no = ctx.no || 0;
     const dt = plan.at ? new Date(plan.at) : null;
     const iso = dt ? dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0') : '';
-    const base = no ? 'School shelter plan ' + no : 'School shelter plan, not approved yet';
+    const base = no ? 'School shelter plan ' + no : 'School shelter plan, not activated yet';
     return iso ? base + ' (' + iso + ')' : base;
   }
 

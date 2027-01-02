@@ -41,6 +41,7 @@ function reason(C, s) {
     new: 'Renovated, so it is never a shelter.',
     norating: 'It has no shelter level, so it always teaches.',
     level: `Level P${s.lv} is not open for shelters.`,
+    nograde: 'Its grades are missing in the list, so its students cannot be moved and it cannot receive others.',
     big: 'No other building can take its students.',
     needed: 'Needed to seat every student in the worst case.'
   }[why] || '';
@@ -103,7 +104,8 @@ let redEdit = null, red0 = null;    // war changes the administrator has not sav
 let world = null, worldKey = '';
 
 const levels = () => stat.levels || ['3'];
-const levelsText = (l = levels()) => 'Shelter levels open: ' + (l.length === 1 ? `P${l[0]} only` : l.map(x => 'P' + x).join(', '));
+const three = () => stat.three || []; // open levels that may also use 2 + 2 + 2
+const levelsText = () => Engine.levelsText(levels(), three());
 
 // a village is marked by its code; a school with no map position counts when all others of its caza are marked
 function warIds(list) {
@@ -120,11 +122,11 @@ function statusWith(list) {
   return s => (war.has(s.id) ? 'war' : rawStatus(s));
 }
 const buildWorld = (done, opt = {}) =>
-  Engine.build(D, { levels: opt.levels || levels(), status: statusWith(opt.war || saved), done });
+  Engine.build(D, { levels: opt.levels || levels(), three: opt.levels ? opt.three : three(), status: statusWith(opt.war || saved), done });
 
 // the world is worked out again only when something it depends on changed
 function refreshWorld() {
-  const key = JSON.stringify([levels(), stat, saved, plans.map(p => p.id)]);
+  const key = JSON.stringify([stat, saved, plans.map(p => p.id)]);
   if (key === worldKey) return false;
   worldKey = key;
   world = buildWorld(plans);
@@ -176,24 +178,26 @@ const recordOf = (w, p) => Engine.record(w, withAnchors(w, p), { war: saved });
 const isEmpty = rec => !rec.moves.length && !rec.stu.length;
 
 // after a change of the situation: drop what can no longer be chosen
+let lostText = '';
 function cleanPlan() {
+  lostText = '';
   let clusters = mine.clusters.filter(hasCluster);
   const kept = [], done = [];
   for (const id of mine.picks) {
     const s = by[id];
     if (!s || !clusters.includes(clusterOf(s))) continue;
     const role = world.clusters[clusterOf(s)].role[id];
-    if (role === 'orange') done.push(id); // approved since it was chosen: nothing to tell
+    if (role === 'orange') done.push(id); // activated since it was chosen: nothing to tell
     else if (role === 'green' && !Engine.place(world, [...kept, id]).fail.includes(id)) kept.push(id);
   }
   const lost = mine.picks.length - kept.length - done.length;
-  // a cluster whose chosen schools are all approved leaves the plan
+  // a cluster whose chosen schools are all activated leaves the plan
   const used = new Set(kept.map(id => clusterOf(by[id])));
   const finished = new Set(done.map(id => clusterOf(by[id])).filter(name => !used.has(name)));
   clusters = clusters.filter(name => !finished.has(name));
   mine = { clusters, picks: kept };
   save();
-  if (lost) toast(`${pl(lost, 'school was', 'schools were')} taken out of your plan: the situation changed and ${lost === 1 ? 'it' : 'they'} can no longer be chosen.`, true);
+  if (lost) toast(lostText = `${pl(lost, 'school was', 'schools were')} taken out of your plan: the situation changed and ${lost === 1 ? 'it' : 'they'} can no longer be chosen.`, true);
 }
 
 /* ---------- where everyone would be with the plan ---------- */
@@ -253,15 +257,15 @@ function toggle(id) {
     if (mine.clusters.includes(name)) return addPick(id);
     return toast(`Press Activate cluster first, then choose the schools of ${name}.`);
   }
-  say(`${s.n}. ${ROLE[C.role[id]]}. ${C.role[id] === 'orange' ? 'It is already a shelter in an approved plan.' : reason(C, s)}`);
+  say(`${s.n}. ${ROLE[C.role[id]]}. ${C.role[id] === 'orange' ? 'It is already a shelter in an activated plan.' : reason(C, s)}`);
 }
 
 /* ---------- the level strip, shown on every page ---------- */
 function levelBar() {
-  const open = levels();
+  const open = levels(), more = three();
   redraw($('levels'),
-    `<p><b>${levelsText()}</b></p>
-     <ul>${Engine.LEVELS.map(l => `<li class="${open.includes(l) ? 'on' : ''}">P${l} ${open.includes(l) ? 'open' : 'closed'}</li>`).join('')}</ul>
+    `<p><b>Shelter levels</b></p>
+     <ul>${Engine.LEVELS.map(l => `<li class="${open.includes(l) ? 'on' : ''}">P${l}${open.includes(l) ? ': 3 + 3' + (more.includes(l) ? ' and 2 + 2 + 2' : '') : ' closed'}</li>`).join('')}</ul>
      ${ADMIN ? '<button type="button" id="lvbtn" data-k="lvbtn" aria-label="Change levels">Change<span class="long"> levels</span></button>' : ''}`);
 }
 
@@ -269,44 +273,51 @@ const ADVICE = {
   1: 'The ministry’s advice: level P1 is not to be used, unless extremely urgent.',
   0: 'The ministry’s advice: level P0 is not to be used as a shelter.'
 };
-let asking = ''; // the level waiting for the second confirmation
-let shown = [];  // the open levels the dialog was built from
-function levelDialog(step) {
-  if (!step) shown = [...levels()];
-  const open = shown;
-  const next = Engine.LEVELS[open.length];
-  const last = open.length > 1 ? open[open.length - 1] : '';
-  const box = $('lbody');
-  $('le').textContent = '';
-  if (!step) {
-    asking = '';
-    $('lt').textContent = 'Change shelter levels';
-    box.innerHTML = `<p>${levelsText()}. Levels open one at a time, in the order P3, P2, P1, P0, and close in the opposite order.</p>
-      <p>Closing a level closes no shelter.</p>
-      <div class="btn col">
-        ${next ? `<button type="button" class="go" data-open="${next}">Open level P${next}</button>` : ''}
-        ${last ? `<button type="button" data-close="1">Close level P${last}</button>` : ''}
-        <button type="button" data-cancel="1">Cancel</button>
-      </div>
-      ${open.length < 3 ? '<p class="m">Level P0 stays locked until P1 is open.</p>' : ''}`;
-  } else if (step === 1) {
-    $('lt').textContent = `Open level P${asking}?`;
-    box.innerHTML = `<p class="warn">${ADVICE[asking]}</p>
-      <p>If you open it, its schools can be chosen as shelters in new plans.</p>
-      <div class="btn"><button type="button" data-cancel="1">Keep it closed</button><button type="button" data-step="2">Continue</button></div>`;
-  } else {
-    $('lt').textContent = `Confirm: open level P${asking}`;
-    box.innerHTML = `<p class="warn">${ADVICE[asking]}</p>
-      <label class="tick"><input type="checkbox" id="lok"> I understand</label>
-      <div class="btn"><button type="button" data-cancel="1">Keep it closed</button><button type="button" class="go" data-confirm="1" disabled>Open level P${asking}</button></div>`;
-  }
-  if (!$('ld').open) $('ld').showModal();
-  box.querySelector(step === 2 ? '#lok' : step === 1 ? '[data-cancel]' : 'button').focus();
+let shown = { levels: [], three: [] }; // what was open when the dialog was built
+let step = null;                       // the change waiting for a confirmation: {levels, three, lv, what}
+const inOrder = list => Engine.LEVELS.filter(l => list.includes(l));
+
+// what a change does to the schools that can be chosen, in words
+function effect(next) {
+  const count = w => Object.values(w.clusters).reduce((t, C) => [t[0] + C.green.length, t[1] + C.peopleMax], [0, 0]);
+  const now = count(world), then = count(buildWorld(plans, next));
+  const schools = then[0] - now[0], beds = then[1] - now[1];
+  return `Schools that can still become a shelter: ${f(now[0])} now, ${f(then[0])} after this. ` +
+    (schools > 0 ? `That is room for ${f(beds)} more people.` : 'It adds no school now.');
 }
-async function setLevels(list) {
+function openLevels() {
+  shown = { levels: [...levels()], three: [...three()] };
+  step = null;
+  const open = shown.levels, next = Engine.LEVELS[open.length], last = open.length > 1 ? open[open.length - 1] : '';
+  $('le').textContent = '';
+  $('lt').textContent = 'Change shelter levels';
+  $('lbody').innerHTML = `<p>Each level opens in 3 + 3 first: two schools share a building. Then you can also open 2 + 2 + 2: three schools share it.</p>
+    <ul class="lvl">${open.map(l => {
+      const on = shown.three.includes(l);
+      return `<li><span><b>Level P${l}</b><small>${on ? '3 + 3 and 2 + 2 + 2 are open' : '3 + 3 is open'}</small></span><span class="btn">
+        ${on ? `<button type="button" data-less="${l}" aria-label="Close 2 + 2 + 2 for level P${l}">Close 2 + 2 + 2</button>` : `<button type="button" class="go" data-more="${l}" aria-label="Open 2 + 2 + 2 for level P${l}">Open 2 + 2 + 2</button>`}
+        ${l === last ? `<button type="button" data-close="${l}">Close level P${l}</button>` : ''}</span></li>`;
+    }).join('')}
+    ${next ? `<li><span><b>Level P${next}</b><small>Closed</small></span><span class="btn"><button type="button" data-open="${next}" aria-label="Open level P${next} in 3 + 3">Open in 3 + 3</button></span></li>` : ''}</ul>
+    <p class="m">Levels open in the order P3, P2, P1, P0 and close in the opposite order. Closing closes no shelter that is already active.</p>
+    <div class="btn"><button type="button" data-cancel="1">Cancel</button></div>`;
+  if (!$('ld').open) $('ld').showModal();
+  $('lbody').querySelector('[data-cancel]').focus();
+}
+// every opening is confirmed; a level with a warning from the ministry twice
+function confirmLevels(second) {
+  const advice = ADVICE[step.lv];
+  $('lt').textContent = `${second ? 'Confirm: open' : 'Open'} ${step.what}${second ? '' : '?'}`;
+  $('lbody').innerHTML = `${advice ? `<p class="warn">${advice}</p>` : ''}
+    ${second ? '<label class="tick"><input type="checkbox" id="lok"> I understand</label>' : `<p>${effect(step)}</p>${step.three.length > shown.three.length ? '<p>In new plans three schools may then share a building, two days each.</p>' : '<p>In new plans its schools can be chosen as shelters. Two schools may share a building, three days each.</p>'}`}
+    <div class="btn"><button type="button" data-cancel="1">Keep it closed</button>${advice && !second ? '<button type="button" data-step="2">Continue</button>'
+      : `<button type="button" class="go" data-confirm="1"${second ? ' disabled' : ''}>Open</button>`}</div>`;
+  $('lbody').querySelector(second ? '#lok' : '[data-cancel]').focus();
+}
+async function setLevels(next) {
   hold('ld', true);
   try {
-    const r = await S.api('/levels', { levels: list, from: shown });
+    const r = await S.api('/levels', { levels: next.levels, three: next.three, from: shown.levels, fromThree: shown.three });
     $('ld').close();
     await show(r.state);
     $('lvbtn')?.focus();
@@ -321,23 +332,22 @@ async function setLevels(list) {
     failed(x, 'The levels were not changed. Try again.', 'ld', 'le');
   }
 }
-$('levels').onclick = e => { if (e.target.closest('#lvbtn')) levelDialog(0); };
+$('levels').onclick = e => { if (e.target.closest('#lvbtn')) openLevels(); };
 $('lbody').onchange = e => { if (e.target.id === 'lok') $('lbody').querySelector('[data-confirm]').disabled = !e.target.checked; };
 $('lbody').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
   if (d.cancel) return $('ld').close();
-  if (d.open) {
-    if (d.open === '2') return setLevels([...shown, '2']);
-    asking = d.open;
-    return levelDialog(1);
-  }
-  if (d.step) return levelDialog(2);
-  if (d.confirm && $('lok').checked) return setLevels([...shown, asking]);
-  if (d.close) return setLevels(shown.slice(0, -1));
+  if (d.open) step = { levels: [...shown.levels, d.open], three: shown.three, lv: d.open, what: `level P${d.open} in 3 + 3` };
+  if (d.more) step = { levels: shown.levels, three: inOrder([...shown.three, d.more]), lv: d.more, what: `2 + 2 + 2 for level P${d.more}` };
+  if (d.open || d.more) return confirmLevels(false);
+  if (d.step) return confirmLevels(true);
+  if (d.confirm) return setLevels(step);
+  if ((d.less || d.close) && !pressedAgain(b, 'Close? Press again')) return;
+  if (d.less) return setLevels({ levels: shown.levels, three: shown.three.filter(l => l !== d.less) });
+  if (d.close) return setLevels({ levels: shown.levels.slice(0, -1), three: shown.three.filter(l => l !== d.close) });
 };
-
 /* ---------- plan page: map ---------- */
 let map = null, sel = '';
 
@@ -372,7 +382,7 @@ function mapState() {
   const arrows = R.moves.map(m => ({ from: m.s, to: m.h, fresh: m.s === fresh }));
   const moving = new Set(R.moves.map(m => m.s));
   for (const id in world.placed) if (!moving.has(+id)) arrows.push({ from: +id, to: world.placed[id].h, fresh: false });
-  return { mode: 'clusters', clusters, schools, arrows, war: new Set(saved), note: levelsText(), dim: true };
+  return { mode: 'clusters', clusters, schools, arrows, war: new Set(saved), note: innerWidth < 600 ? '' : levelsText(), dim: true };
 }
 
 function select(name, move = true) {
@@ -445,6 +455,16 @@ function hosted(h) {
     (change ? `<small class="warn">${change}</small>` : '');
 }
 
+// a school whose own students, in its larger shift, are more than its places
+const tooFull = s => s.cap > 0 && Math.max(s.am || 0, s.pm || 0) > s.cap;
+
+// schools that no building can take now, but that would have a place if 2 + 2 + 2 were open for every open level
+function helped(C) {
+  if (!C.problem.length || levels().every(l => three().includes(l))) return [];
+  const then = Engine.build(C.schools, { levels: levels(), three: levels(), status: statusWith(saved), done: plans }).clusters[C.name];
+  return C.problem.filter(id => !then.problem.includes(id));
+}
+
 function clusterPanel(C) {
   const on = mine.clusters.includes(C.name);
   const here = id => by[id] && clusterOf(by[id]) === C.name;
@@ -469,7 +489,7 @@ function clusterPanel(C) {
     mode = `<div class="mode"><p><b>${title}</b></p>
       <p class="m">In 3 + 3 two schools use a building on different days. In 2 + 2 + 2 three schools do. Two schools are never there on the same day.</p>
       ${C.green.length ? '' : noneLeft}
-      ${stuck.length || waiting.length ? '' : '<p>Every student of the cluster has a seat.</p>'}
+      ${stuck.length || waiting.length ? '' : '<p>Every school that has to move has a place.</p>'}
       <button type="button" data-k="act" data-act="0">Undo activation</button></div>`;
   } else {
     const n = C.green.length;
@@ -479,13 +499,15 @@ function clusterPanel(C) {
   }
 
   const needPlace = homeless.length ? `<div class="note"><p class="warn">These schools need a new place</p>
-      <p class="m">The school that took them in is no longer available.</p>
+      <p class="m">Their place in another building is no longer there: that building is not available, or its days were given to another school.</p>
       <ul>${homeless.map(g => `<li>${ar(by[g.id])}</li>`).join('')}</ul>
       ${homeless.every(g => C.problem.includes(g.id)) ? '<p class="warn">No building in this cluster can take them now.</p>'
-        : on ? '<p>Their new place is under Who moves where.</p><button type="button" data-k="find" data-act="0">Undo</button>'
-        : '<button type="button" class="go wide" data-k="find" data-act="1">Find a new place</button>'}</div>` : '';
+        : on ? `${waiting.length ? `<p class="warn">No building in this cluster can take: ${waiting.map(g => ar(by[g.id])).join(', ')}.</p>` : ''}<p>${waiting.length ? 'The others move: see' : 'Their new place is under'} Who moves where.</p><button type="button" data-k="find" data-act="0">Undo</button>`
+        : '<button type="button" class="go wide" data-k="find" data-act="1">Find a new place</button>'}${helped(C).length ? `<p><b>Opening 2 + 2 + 2 would give a place to: ${helped(C).map(id => ar(by[id])).join(', ')}.</b>${ADMIN ? '' : ' Ask an administrator to open it.'}</p>` : ''}</div>` : '';
   const notes = [];
   if (C.stay) notes.push(`<p>${pl(C.stay, 'student')} of occupied, closed or unused schools stay where they are.</p>`);
+  const full = list('blue').filter(tooFull);
+  if (full.length) notes.push(`<p class="warn">${pl(full.length, 'teaching school already has', 'teaching schools already have')} more students of ${full.length === 1 ? 'its' : 'their'} own than places. Check ${full.length === 1 ? 'it' : 'them'} on site: see Must stay for teaching.</p>`);
   if (stuck.length) notes.push(`<p class="warn">No suitable seat for: ${stuck.map(id => ar(by[id])).join(', ')}.</p>`);
   // schools that already share a building get new days when one more joins
   const changed = Object.keys(R.was).filter(h => here(+h) && R.was[h] > 1 && R.count[h] !== R.was[h]);
@@ -503,12 +525,12 @@ function clusterPanel(C) {
   const row = (s, text, extra = '') => `<li><div class="sch">${mark(C.role[s.id])}<span><b>${ar(s)}</b><small>${esc(text)}</small>${extra}</span></div></li>`;
   const open = list('orange').map(s => {
     const q = world.shelters[s.id];
-    return row(s, `Houses ${people(q ? q.people : Engine.beds(s))}, approved plan`);
+    return row(s, `Houses ${people(q ? q.people : Engine.beds(s))}, activated plan`);
   }).join('');
   const old = Object.keys(world.placed).filter(id => here(+id) && !moves.some(m => m.s === +id));
 
   return `<div class="ph"><h2>Cluster ${esc(C.name)}</h2><button type="button" data-k="all" data-go="">Clear cluster</button></div>
-    ${figures([[f(C.peopleMax), 'people it can house at most'], [f(C.people + chosenBeds), used ? 'people in shelters, approved and chosen' : 'people in chosen shelters'],
+    ${figures([[f(C.peopleMax), 'people it can house at most'], [f(C.people + chosenBeds), used ? 'people in shelters, activated and chosen' : 'people in chosen shelters'],
       [f(C.students), 'students now'], [f(left), 'more students it can take']])}
     ${needPlace}
     ${mode}
@@ -516,11 +538,11 @@ function clusterPanel(C) {
     ${green ? `<h3>${on ? 'Choose the shelters' : 'Can become a shelter'}</h3><ul class="list">${green}</ul>` : ''}
     ${moves.length ? `<h3>Who moves where</h3><ul class="moves">${moves.map(moveItem).join('')}</ul>` : ''}
     ${open ? `<h3>Shelters now</h3><ul class="list">${open}</ul>` : ''}
-    ${old.length ? `<h3>Moved by approved plans</h3><ul class="moves">${old.map(id => {
+    ${old.length ? `<h3>Moved by activated plans</h3><ul class="moves">${old.map(id => {
       const q = world.placed[id];
       return `<li><p><b>${ar(by[id])}</b></p><p class="m">In ${ar(by[q.h])}, ${daysText(q.h, q.slot)}</p></li>`;
     }).join('')}</ul>` : ''}
-    <h3>Must stay for teaching</h3><ul class="list">${list('blue').map(s => row(s, reason(C, s), hosted(s.id))).join('') || '<li class="m">None.</li>'}</ul>
+    <h3>Must stay for teaching</h3><ul class="list">${list('blue').map(s => row(s, reason(C, s), hosted(s.id) + (tooFull(s) ? `<small class="warn">Its own students: ${f(Math.max(s.am || 0, s.pm || 0))} in one shift, for ${pl(s.cap, 'place')}.</small>` : ''))).join('') || '<li class="m">None.</li>'}</ul>
     ${list('grey').length ? `<h3>Not available</h3><ul class="list">${list('grey').map(s => row(s, reason(C, s))).join('')}</ul>` : ''}
     ${list('war').length ? `<h3>War area</h3><ul class="list">${list('war').map(s => row(s, 'Out of the plan. Its students are not counted.')).join('')}</ul>` : ''}`;
 }
@@ -550,8 +572,9 @@ function planBar(rec) {
   $('pbnote').textContent = !MAY ? 'View only: nothing you choose here is saved.'
     : none && !mine.picks.length && world.homeless.length ? ''
     : none ? 'Choose a green school to make it a shelter.'
-    : draft && !edit ? 'A plan is already waiting. It has to be approved or deleted first.' : '';
-  $('keep').disabled = $('act').disabled = none || !!draft;
+    : draft && !edit ? isSaved() ? 'This plan is saved, not activated yet.' : 'Another plan is already saved. You can activate this one, but not save it for later.' : '';
+  $('keep').disabled = none || !!draft;
+  $('act').disabled = none;
   $('keep').hidden = !!edit;
   $('act').hidden = !!edit;
   $('upd').hidden = !edit;
@@ -563,7 +586,7 @@ function planBar(rec) {
   $('editing').hidden = !edit;
   $('ename').textContent = edit ? edit.name : '';
   $('dnote').hidden = !MAY || !draft || !!edit;
-  $('dnote').innerHTML = draft ? `A plan by <b>${esc(draft.by)}</b> ${draft.status === 'returned' ? 'was sent back' : 'is waiting for approval'}. <a href="#draft">See it</a>` : '';
+  $('dnote').innerHTML = draft ? `A plan by <b>${esc(draft.by)}</b> is saved and not activated yet. <a href="#draft">See it</a>` : '';
 }
 
 $('wipe').onclick = () => {
@@ -682,23 +705,43 @@ function setWar(list, message, at = 'pmsg') {
   if (message) $(at).textContent = message;
 }
 
-let sumKey = '', sumText = '';
+// how many schools share building h in days, in a given situation
+function parts(w, h) {
+  const slots = [...(students(by[h]) ? [0] : []), ...Object.values(w.placed).filter(q => q.h === h).map(q => q.slot)];
+  return slots.length ? Math.min(3, Math.max(new Set(slots).size, Math.max(...slots) + 1)) : 0;
+}
+// teaching buildings that stay and get other days between two situations, in words
+function newDays(was, next) {
+  const hosts = [...new Set([...Object.values(was.placed), ...Object.values(next.placed)].map(q => q.h))].sort((a, b) => a - b);
+  return hosts.filter(h => was.clusters[clusterOf(by[h])].role[h] === 'blue' && next.clusters[clusterOf(by[h])].role[h] === 'blue' && parts(was, h) !== parts(next, h))
+    .map(h => `${by[h].n} (${h}), from ${Engine.WAY[parts(was, h)]} to ${Engine.WAY[parts(next, h)]}`);
+}
+let sumKey = '', sumText = '', sumDays = [];
 function warSummary() {
   if (!redEdit) return '';
   const key = redEdit.join() + '|' + worldKey;
   if (key === sumKey) return sumText;
   const was = warIds(saved), is = warIds(redEdit);
-  const shut = D.filter(s => is.has(s.id) && !was.has(s.id));
-  const back = D.filter(s => was.has(s.id) && !is.has(s.id)).length;
-  const closing = new Set(shut.map(s => s.id));
-  const stu = shut.reduce((t, s) => t + (world.shelters[s.id] ? 0 : students(s)), 0);
+  const shut = D.filter(s => s.lv !== 'W' && is.has(s.id) && !was.has(s.id));
+  const back = D.filter(s => s.lv !== 'W' && was.has(s.id) && !is.has(s.id)).length;
+  // the situation after saving, worked out like everywhere else
+  const next = buildWorld(plans, { war: redEdit });
+  const counted = (w, s) => w.clusters[clusterOf(s)].role[s.id] !== 'war';
+  const sum = list => list.reduce((t, s) => t + students(s), 0);
+  const gone = sum(D.filter(s => counted(world, s) && !counted(next, s))), again = sum(D.filter(s => !counted(world, s) && counted(next, s)));
   const inside = shut.reduce((t, s) => t + (world.shelters[s.id] ? world.shelters[s.id].people : rawStatus(s) === 'occ' ? s.hk || 0 : 0), 0);
-  const moved = Object.entries(world.placed).filter(([id, q]) => closing.has(q.h) && !closing.has(+id)).length;
+  const had = new Set(world.homeless.map(g => g.id)), lostNow = next.homeless.filter(g => !had.has(g.id)).map(g => by[g.id]);
+  const none = lostNow.filter(s => next.clusters[clusterOf(s)].problem.includes(s.id));
+  sumDays = newDays(world, next);
   sumKey = key;
-  sumText = `Saving closes ${pl(shut.length, 'school')} with ${pl(stu, 'student')} and ${people(inside)} in shelters there${back ? `, and reopens ${pl(back, 'school')}` : ''}.` +
-    (moved ? ` ${pl(moved, 'school that moved there needs', 'schools that moved there need')} a new place.` : '') +
-    (inside ? ' The site does not move people in shelters: they choose where to go.' : '');
-  return sumText;
+  const say = [];
+  if (shut.length || !back) say.push(`Saving closes ${pl(shut.length, 'school')}, with ${people(inside)} in shelters there. ${pl(gone, 'student is', 'students are')} no longer counted. If they had moved to another building, their places there become free.`);
+  if (back) say.push(`Saving reopens ${pl(back, 'school')}. ${pl(again, 'student is', 'students are')} counted again.`);
+  if (lostNow.length) say.push(`${pl(lostNow.length, 'school needs', 'schools need')} a new place, with ${pl(sum(lostNow), 'student')}.` +
+    (none.length ? ` No building can take ${none.length === lostNow.length ? 'them' : f(none.length) + ' of them'} now${none.length === lostNow.length ? '' : `, with ${pl(sum(none), 'student')}`}.` : ''));
+  if (sumDays.length) say.push(`${pl(sumDays.length, 'building gets', 'buildings get')} other days. Tell the schools there: ${sumDays.join('; ')}.`);
+  if (inside) say.push('The site does not move people in shelters: they choose where to go.');
+  sumText = say.join(' ');  return sumText;
 }
 
 function warMapState() {
@@ -706,11 +749,11 @@ function warMapState() {
   const schools = [];
   for (const C of Object.values(world.clusters)) {
     for (const s of C.schools) {
-      const role = red.has(s.id) ? 'war' : C.role[s.id] === 'war' ? 'blue' : C.role[s.id];
+      const role = red.has(s.id) || s.lv === 'W' ? 'war' : C.role[s.id] === 'war' ? 'blue' : C.role[s.id];
       schools.push({ id: s.id, x: s.x, y: s.y, cluster: C.name, role, label: `${s.n} (${s.id}). ${ROLE[role]}.`, tip: `<b>${ar(s)}</b><br>${ROLE[role]}`, can: false });
     }
   }
-  return { mode: 'villages', clusters: [], schools, arrows: [], war: new Set(redList()), note: levelsText(), dim: false };
+  return { mode: 'villages', clusters: [], schools, arrows: [], war: new Set(redList()), note: innerWidth < 600 ? '' : levelsText(), dim: false };
 }
 
 function renderWar() {
@@ -806,6 +849,8 @@ $('wx').onclick = () => {
 $('wsave').onclick = async () => {
   if (!redEdit) return;
   const war = [...redEdit];
+  warSummary();
+  const days = sumDays;
   hold('wbar', true);
   try {
     const r = await S.api('/war', { war, from: saved });
@@ -814,7 +859,7 @@ $('wsave').onclick = async () => {
     hold('wbar', false);
     await show(r.state);
     renderWar();
-    $('pmsg').textContent = 'Saved. Everyone now sees these war areas.';
+    $('pmsg').textContent = 'Saved. Everyone now sees these war areas.' + (days.length ? ' Tell the schools in these buildings that their days changed: ' + days.join('; ') + '.' : '');
     toast('War areas saved.');
   } catch (x) {
     hold('wbar', false);
@@ -934,9 +979,11 @@ $('tb').onchange = async e => {
   const id = e.target.dataset.id, v = e.target.value;
   e.target.disabled = true;
   try {
-    const r = await S.api('/status', { id, v });
+    const before = world, had = new Set(world.homeless.map(g => g.id)), r = await S.api('/status', { id, v });
     await show(r.state);
-    toast('Availability saved.');
+    const lost = world.homeless.filter(g => !had.has(g.id));
+    const days = newDays(before, world);
+    toast('Availability saved.' + (days.length ? ' Days changed, tell the schools there: ' + days.join('; ') + '.' : '') + (lost.length ? ` ${pl(lost.length, 'school that moved there needs', 'schools that moved there need')} a new place. Open cluster ${clusterOf(by[id])}.` : ''), lost.length > 0);
   } catch (x) {
     toast(S.say(x, 'That change was not saved. Try again.'), true);
   }
@@ -955,7 +1002,7 @@ function failed(x, other, box, line) {
   if (AGAIN.includes(x.code)) sync();
 }
 const hold = (box, on) => { for (const b of $(box).querySelectorAll('button')) b.disabled = on; };
-for (const i of ['kd', 'cd', 'rd', 'sd', 'ld']) {
+for (const i of ['kd', 'cd', 'rd', 'ld']) {
   $(i).oncancel = e => { if ([...$(i).querySelectorAll('button')].every(b => b.disabled)) e.preventDefault(); };
 }
 const mayChange = () => draft && (ADMIN || draft.byId === S.user.id);
@@ -965,8 +1012,8 @@ const unread = () => listed.map((e, i) => (e.plan ? 0 : i + 1)).filter(Boolean);
 const unreadText = n => `Plan ${n} cannot be shown by this version. Tell the administrator of the site.`;
 const newId = () => 's' + [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, '0')).join('');
 const planName = () => ('Shelters in ' + (mine.clusters.length > 3 ? mine.clusters.length + ' clusters' : mine.clusters.join(', '))).slice(0, 80);
-// the choices behind the plan, saved with a submitted plan so that it can be built again
-const setNow = () => ({ seq: [], war: [], levels: levels(), clusters: mine.clusters, picks: mine.picks });
+// the choices behind the plan, saved with a plan so that it can be built again
+const setNow = () => ({ seq: [], war: [], levels: levels(), three: three(), clusters: mine.clusters, picks: mine.picks });
 // what is sent to the server, or null with a message when it cannot be sent
 function toSend() {
   const rec = recordOf(world, mine);
@@ -976,12 +1023,12 @@ function toSend() {
     return null;
   }
   if (JSON.stringify(setNow()).length > 20000) {
-    toast('This plan has too many schools to submit at once. Make two smaller plans.', true);
+    toast('This plan has too many schools to save at once. Make two smaller plans.', true);
     return null;
   }
   return rec;
 }
-// what must be the same for an approval: everything in the plan except its number and time
+// what must be the same to activate a saved plan: everything in the plan except its number and time
 const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object'
   ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, sorted(v[k])])) : v;
 const gist = ({ id, at, ...p }) => JSON.stringify(sorted(p));
@@ -998,11 +1045,11 @@ function goTo(rows) {
   }
   return [...m.values()];
 }
-let listKey = '', listHtml = '';
+let listKey = '', listHtml = '', listWithout = []; // listWithout: schools of these clusters with no place after the plan
 function planList(rec) {
   const key = gist(rec) + worldKey;
   if (key === listKey) return listHtml;
-  const after = buildWorld([...plans, rec], { levels: rec.levels });
+  const after = buildWorld([...plans, rec], { levels: rec.levels, three: rec.three });
   const days = (h, slot) => {
     const slots = new Set(students(by[h]) ? [0] : []);
     for (const q of Object.values(after.placed)) if (q.h === h) slots.add(q.slot);
@@ -1018,17 +1065,33 @@ function planList(rec) {
     const again = group(g.home).again;
     (again.get(g.home) || again.set(g.home, []).get(g.home)).push(g);
   }
+  // schools that get other days because of this plan, and schools that still have no place after it
+
+  const hosts = [...new Set([...rec.moves.flatMap(m => m.go), ...rec.stu].map(g => g.h))];
+  const changed = hosts.filter(h => parts(world, h) && parts(world, h) !== parts(after, h)).map(h => {
+    const there = Object.entries(world.placed).filter(([id, q]) => q.h === h && after.placed[id]?.h === h).sort((a, b) => a[1].slot - b[1].slot);
+    return `<li><b>${ar(by[h])}</b>: from ${Engine.WAY[parts(world, h)]} to ${Engine.WAY[parts(after, h)]}` +
+      (students(by[h]) ? `<small>Its own students: ${Engine.DAYS[parts(after, h)][0]}</small>` : '') +
+      there.map(([id, q]) => `<small>${ar(by[id])}, already there: ${Engine.DAYS[parts(after, h)][q.slot]}</small>`).join('') + '</li>';
+  });
+  listWithout = after.homeless.filter(g => (rec.clusters || []).includes(clusterOf(by[g.id])));
+  const without = listWithout.map(g => ar(by[g.id]));
+  const others = (without.length ? `<p class="warn">Still without a place after this plan: ${without.join(', ')}.</p>` : '') +
+    (changed.length ? `<h3>New days for schools already in these buildings</h3><p class="m">Tell them before the students move.</p><ul>${changed.join('')}</ul>` : '');
   listKey = key;
   listHtml = [...groups].sort((a, b) => naturally(a[0], b[0])).map(([name, g]) => {
     const total = g.shelters.reduce((t, m) => t + m.people, 0);
     const shelters = g.shelters.map(m => `<li><b>${ar(by[m.id])}</b>: shelter for ${people(m.people)}${m.go.length ? goTo(m.go).map(going).join('') : '<small>No students to move.</small>'}</li>`);
     const again = [...g.again].map(([id, rows]) => `<li><b>${ar(by[id])}</b>: moves again${goTo(rows).map(going).join('')}</li>`);
     return `<h3>${esc(name)}: ${pl(g.shelters.length, 'shelter')}, ${people(total)}</h3><ul>${shelters.join('')}${again.join('')}</ul>`;
-  }).join('');
+  }).join('') + others;
   return listHtml;
 }
-// the stored plan of the submitted draft, asked for once
+// the stored plan of the saved draft, asked for once
 let stored = { key: '', plan: null };
+let refused = ''; // the saved plan that the server did not accept because something had changed
+const savedStale = () => !!draft && !!world && (refused === draft.id + ':' + draft.rev || (draft.base || '') !== lastId() || JSON.stringify([draft.set?.levels, draft.set?.three]) !== JSON.stringify([levels(), three()]) ||
+  (!!stored.plan && known(stored.plan) && gist(recordOf(world, tidyPlan(draft.set))) !== gist(stored.plan)));
 function draftList() {
   const key = draft ? draft.id + ':' + draft.rev : '';
   if (key !== stored.key) {
@@ -1037,17 +1100,17 @@ function draftList() {
       S.api('/draft').then(r => {
         if (stored.key !== r.id + ':' + r.rev) return;
         stored.plan = r.plan;
-        draftList();
+        draftPage();
       }).catch(e => { console.error(e); stored.key = ''; });
     }
   }
   const p = stored.plan;
-  $('dplan').hidden = !p;
+  $('dplan').hidden = !p || savedStale();
   $('dplan').innerHTML = !p ? '' : known(p) && world ? '<h2>What this plan does</h2>' + planList(p)
     : '<p class="warn">This plan cannot be shown by this version. Tell the administrator of the site.</p>';
 }
 
-/* ---------- one box for approving and for activating directly ---------- */
+/* ---------- one box for activating, from the screen or a saved plan ---------- */
 let yes = null;
 function ask(rec, title, button, go) {
   const moving = rec.moves.reduce((t, m) => t + m.n, 0) + rec.stu.reduce((t, g) => t + g.n, 0);
@@ -1056,6 +1119,11 @@ function ask(rec, title, button, go) {
   $('cs').textContent = `${rec.where ? rec.where + ': ' : ''}${rec.moves.length ? `${people(rec.people)}. ${pl(rec.moves.length, 'school becomes a shelter', 'schools become shelters')}` : 'No new shelter. Schools that lost their place get a new one'}. ${pl(moving, 'student moves', 'students move')}.`;
   $('cl').innerHTML = planList(rec);
   $('cl').scrollTop = 0;
+  const n = listWithout.reduce((t, g) => t + students(by[g.id]), 0);
+  $('cw').hidden = !listWithout.length;
+  $('cwt').innerHTML = listWithout.length ? `${pl(n, 'student has', 'students have')} no place after this plan: ${listWithout.map(g => ar(by[g.id])).join(', ')}.` : '';
+  $('cwk').checked = false;
+  $('cwk').required = listWithout.length > 0;
   $('ce').textContent = '';
   yes = go;
   hold('cd', false);
@@ -1071,6 +1139,7 @@ $('cf').onsubmit = async e => {
     $('cd').close();
   } catch (x) {
     hold('cd', false);
+    if (x.code === 'recheck' && draft) { refused = draft.id + ':' + draft.rev; draftPage(); }
     failed(x, 'The plan was not activated. Try again.', 'cd', 'ce');
     $('cy').disabled = AGAIN.includes(x.code);
   }
@@ -1084,41 +1153,44 @@ async function activated(r, message, own) {
   render();
   toast(message);
 }
+// the plan on screen is the saved one: then the saved one is activated, and no copy of it stays behind
+const isSaved = () => mayChange() && JSON.stringify(tidyPlan(draft.set)) === JSON.stringify(tidyPlan(mine));
 $('act').onclick = () => {
   const rec = toSend();
   if (!rec) return;
+  if (isSaved()) return activateSaved($('act'));
   const base = lastId(), was = gist(rec);
   ask(rec, 'Activate this plan?', 'Activate plan', async () => {
     await take(await S.api('/state'));
     if (base !== lastId() || gist(recordOf(world, mine)) !== was) throw { code: 'retest' };
-    return activated(await S.api('/plans', { plan: rec, base }), 'Plan activated and archived. You can download it from Activated.', true);
+    return activated(await S.api('/plans', { plan: rec, base, status: stat }), 'Plan activated and archived. You can download it from Activated.', true);
   });
 };
-async function approve(b) {
+async function activateSaved(b) {
   b.disabled = true;
   $('dmsg').hidden = true;
   try {
     await take(await S.api('/state'));
     const r = await S.api('/draft'), d = draft;
     if (!d || d.id !== r.id || d.rev !== r.rev) throw { code: 'draft_changed' };
-    if (d.status === 'returned') throw { code: 'draft_returned' };
     const again = recordOf(world, tidyPlan(d.set));
     if (d.base !== lastId() || gist(again) !== gist(r.plan)) recheck();
     else {
-      ask(r.plan, 'Approve this plan?', 'Approve plan', async () => {
-        const a = await S.api('/draft/approve', { id: r.id, rev: r.rev });
-        const own = !!edit && edit.id === r.id;
-        if (own) edit = null;
-        await activated(a, 'Plan approved and archived. You can download it from Activated.', own);
+      ask(r.plan, 'Activate this plan?', 'Activate plan', async () => {
+        const a = await S.api('/draft/activate', { id: r.id, rev: r.rev });
+        const own = isSaved() || (!!edit && edit.id === r.id);
+        edit = null;
+        await activated(a, 'Plan activated and archived. You can download it from Activated.', own);
       });
     }
   } catch (x) {
     if (x.code === 'recheck') recheck();
-    else failed(x, 'The submitted plan could not be checked. Try again.');
+    else failed(x, 'The saved plan could not be checked. Try again.');
   }
   b.disabled = false;
 }
 function recheck() {
+  if ($('v-draft').hidden) location.hash = 'draft';
   $('dmsg').innerHTML = `<p>${esc(S.say({ code: 'recheck' }))}</p><p class="btn"><button type="button" class="go" id="again">Open and check again</button></p>`;
   $('dmsg').hidden = false;
   $('again')?.focus();
@@ -1126,10 +1198,18 @@ function recheck() {
 function openDraft() {
   const d = draft;
   if (!d) return;
+  const was = mine;
   mine = tidyPlan(d.set);
+  cleanPlan();
+  if (isEmpty(recordOf(world, mine))) {
+    mine = was;
+    save();
+    $('dmsg').innerHTML = '<p>Nothing of this saved plan can be chosen any more. Its schools are already shelters, or the situation changed. Delete it, then make a new plan.</p>';
+    $('dmsg').hidden = false;
+    return $('ddel')?.focus();
+  }
   edit = { id: d.id, rev: d.rev, name: d.name };
   $('dmsg').hidden = true;
-  cleanPlan();
   const first = mine.clusters.find(hasCluster) || '';
   location.hash = 'plan';
   setTimeout(() => {
@@ -1141,50 +1221,25 @@ function openDraft() {
 }
 $('dmsg').onclick = e => { if (e.target.id === 'again') openDraft(); };
 
-/* ---------- for approval page ---------- */
+/* ---------- saved plan page ---------- */
 function draftPage() {
   if (!MAY) return;
   draftList();
-  const d = draft, back = d && d.back;
+  const d = draft;
   $('dcnt').textContent = d ? ' (1)' : '';
-  const stale = d && d.status !== 'returned' && d.set?.levels && d.set.levels.join() !== levels().join();
+  const stale = savedStale();
   redraw($('dlog'), d ? `<li><span><b>${esc(d.name)}</b><br><span class="m">Saved by ${esc(d.by)}, ${when(d.at)}${d.editedBy ? `, changed by ${esc(d.editedBy)}` : ''}. ${people(d.people)}, ${pl(d.schools, 'school')} to open.</span><br>
-      <b>${d.status === 'returned' && back ? `Sent back by ${esc(back.by)}: ${esc(back.note)}` : 'Waiting for approval'}</b>
-      ${stale ? '<br><span class="warn">The shelter levels changed since it was submitted. Open it, check it and submit the changes.</span>' : ''}</span>
-      <span class="btn">${mayChange() ? '<button type="button" id="dopen">Open and change</button><button type="button" id="ddel">Delete</button>' : ''}${ADMIN ? `<button type="button" id="dback">Send back</button><button type="button" class="go" id="dok"${d.status === 'returned' ? ' disabled' : ''}>Approve</button>` : ''}</span></li>`
-    : `<li class="none">${ready ? '<b>No plan is waiting.</b><p>Choose shelters on the Plan page, then press Submit for approval.</p><a class="btnl" href="#plan">Go to the plan</a>' : '<b>Loading the submitted plan.</b>'}</li>`);
-}
-let back = null;
-$('sx').onclick = () => $('sd').close();
-$('sf').onsubmit = async e => {
-  e.preventDefault();
-  hold('sd', true);
-  try {
-    const r = await S.api('/draft/return', { ...back, note: $('bn').value.trim() });
-    $('sd').close();
-    await show(r.state);
-    toast('Plan sent back.');
-  } catch (x) {
-    hold('sd', false);
-    failed(x, 'The plan was not sent back. Try again.', 'sd', 'se');
-    $('sy').disabled = AGAIN.includes(x.code);
-  }
-};
-$('dlog').onclick = async e => {
+      <b>Not activated yet</b>
+      ${stale ? '<br><span class="warn">The situation has changed since it was saved, so its places and days may be wrong. Open it, check it and save it again.</span>' : ''}
+      ${mayChange() ? '' : `<br><span class="m">Only ${esc(d.by)} or an administrator can change or activate it.</span>`}</span>
+      <span class="btn">${mayChange() ? '<button type="button" id="dopen">Open and change</button><button type="button" id="ddel">Delete</button><button type="button" class="go" id="dok">Activate</button>' : ''}</span></li>`
+    : `<li class="none">${ready ? '<b>No plan is saved.</b><p>Choose shelters on the Plan page, then press Save for later or Activate this plan.</p><a class="btnl" href="#plan">Go to the plan</a>' : '<b>Loading the saved plan.</b>'}</li>`);
+}$('dlog').onclick = async e => {
   const b = e.target.closest('button');
   if (!b || !draft) return;
   const d = draft;
   if (b.id === 'dopen') return openDraft();
-  if (b.id === 'dok') return approve(b);
-  if (b.id === 'dback') {
-    back = { id: d.id, rev: d.rev };
-    $('bn').value = '';
-    $('se').textContent = '';
-    hold('sd', false);
-    $('sd').showModal();
-    $('bn').focus();
-    return;
-  }
+  if (b.id === 'dok') return activateSaved(b);
   if (!pressedAgain(b, 'Delete? Press again')) return;
   b.disabled = true;
   const was = edit;
@@ -1192,17 +1247,17 @@ $('dlog').onclick = async e => {
   try {
     await show((await S.api('/draft/delete', { id: d.id })).state);
     render();
-    toast('Submitted plan deleted.');
+    toast('Saved plan deleted.');
   } catch (x) {
     edit = was;
     b.disabled = false;
-    failed(x, 'The submitted plan was not deleted. Try again.');
+    failed(x, 'The saved plan was not deleted. Try again.');
   }
 };
 $('stop').onclick = () => {
   edit = null;
   renderPlan();
-  toast('You stopped changing it. The submitted plan is the same as before.');
+  toast('You stopped changing it. The saved plan is the same as before.');
 };
 $('upd').onclick = async () => {
   const w = edit, rec = w && toSend();
@@ -1215,11 +1270,11 @@ $('upd').onclick = async () => {
     saving = false;
     await show(r.state);
     render();
-    toast('Changes submitted. An administrator has to approve them.');
+    toast('Changes saved. The plan is not activated yet.');
   } catch (x) {
     saving = false;
     renderPlan();
-    failed(x, 'The changes were not submitted. Try again.');
+    failed(x, 'The changes were not saved. Try again.');
   }
 };
 let keepId = '';
@@ -1245,11 +1300,11 @@ $('kf').onsubmit = async e => {
     $('kd').close();
     await show(r.state);
     render();
-    toast('Plan submitted. An administrator has to approve it.');
+    toast('Plan saved. It is not activated yet: you find it under Saved plan.');
     hold('kd', false);
   } catch (x) {
     hold('kd', false);
-    failed(x, 'The plan was not submitted. Try again.', 'kd', 'ke');
+    failed(x, 'The plan was not saved. Try again.', 'kd', 'ke');
   }
 };
 
@@ -1282,11 +1337,11 @@ function log() {
     const carried = locked.includes(id) ? ', <b>Carried out</b>' : '';
     if (!p) return `<li><span><b>${unreadText(i + 1)}</b>${carried}</span><span class="btn">${remove}</span></li>`;
     const moving = (p.stu || []).reduce((a, g) => a + g.n, 0) + p.moves.reduce((a, m) => a + (m.n || 0), 0);
-    const who = p.approvedBy && p.approvedBy !== p.by ? `, by ${esc(p.by)}, approved by ${esc(p.approvedBy)}` : p.by ? `, activated by ${esc(p.by)}` : '';
+    const who = p.approvedBy && p.approvedBy !== p.by ? `, by ${esc(p.by)}, activated by ${esc(p.approvedBy)}` : p.by ? `, activated by ${esc(p.by)}` : '';
     return `<li><div><b>Plan ${i + 1}: ${people(p.people)}</b>${p.where ? ', ' + esc(p.where) : ''}, ${when(p.at)}${who}${carried}
       ${schoolLines(p, i)}${moving ? `<p class="m">${pl(moving, 'student moves', 'students move')}.</p>` : ''}</div>
       <span class="btn">${files ? get('pdf', 'PDF') + get('xlsx', 'Excel') : ''}${remove}</span></li>`;
-  }).join('') || `<li class="none"><b>${ready ? 'No plan activated yet.' : 'Loading the plans.'}</b><p>${ready ? 'When a plan is approved, its schools are marked as shelters and the next plan works around them.' : ''}</p>${ready ? '<a class="btnl" href="#plan">Go to the plan</a>' : ''}</li>`);
+  }).join('') || `<li class="none"><b>${ready ? 'No plan activated yet.' : 'Loading the plans.'}</b><p>${ready ? 'When a plan is activated, its schools are marked as shelters and the next plan works around them.' : ''}</p>${ready ? '<a class="btnl" href="#plan">Go to the plan</a>' : ''}</li>`);
 }
 $('log').addEventListener('toggle', e => {
   const id = e.target.dataset.plan;
@@ -1322,7 +1377,7 @@ $('rf').onsubmit = async e => {
       cleanPlan();
     }
     render();
-    toast(plan ? 'Plan removed. Its choices are on the Plan page again.' : 'Plan removed.');
+    toast(!plan ? 'Plan removed.' : lostText ? 'Plan removed. ' + lostText : 'Plan removed. Its choices are on the Plan page again.');
   } catch (x) {
     hold('rd', false);
     failed(x, 'The plan was not removed. Try again.', 'rd', 're');
@@ -1353,14 +1408,15 @@ function exportData(index) {
     after = buildWorld([...plans, plan]);
   } else {
     plan = listed[index].plan;
-    const opt = { levels: plan.levels, war: plan.war };
+    const opt = { levels: plan.levels, three: plan.three, war: plan.war };
     const earlier = listed.slice(0, index).map(e => e.plan).filter(Boolean);
     before = buildWorld(earlier, opt);
     after = buildWorld([...earlier, plan], opt);
   }
   const ctx = {
     by, before, after, villageName, villages: ground?.villages || [], sea: ground?.sea,
-    yellow: S.guide.yline, no: index === null ? 0 : index + 1
+    yellow: S.guide.yline, no: index === null ? 0 : index + 1,
+    now: index === null ? null : world // the situation today: an older file must say what has changed since
   };
   return { plan, ctx };
 }
@@ -1452,7 +1508,7 @@ async function take(st) {
 
   let gone = '';
   if (edit && !saving && (!draft || draft.id !== edit.id || draft.rev !== edit.rev)) {
-    gone = draft && draft.id === edit.id ? 'Someone else changed the submitted plan you were changing.' : 'The submitted plan you were changing was approved or deleted.';
+    gone = draft && draft.id === edit.id ? 'Someone else changed the saved plan you were changing.' : 'The saved plan you were changing was activated or deleted.';
     edit = null;
   }
   if (changed) $('dmsg').hidden = true;
@@ -1472,7 +1528,7 @@ async function take(st) {
   const rebuilt = refreshWorld();
   if (rebuilt || first) cleanPlan();
   if (first || moved || changed || gone || rebuilt) render();
-  if (gone) toast(gone + ' You are no longer changing it. Your choices are still on screen.', true);
+  if (gone) toast(gone + ' You are no longer changing it.' + (mine.picks.length ? ' Your choices are still on screen.' : ''), true);
   tell();
 }
 const sync = () => syncing ??= (n => S.api('/state').then(st => (n === ticket ? take(st) : 0)))(ticket)
@@ -1526,15 +1582,8 @@ function loadMap() {
   });
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-map]')) loadMap(); });
-function boot() {  if (!ADMIN && MAY) {
-    document.querySelector('nav a[href="#draft"]').firstChild.data = 'Submitted plan';
-    $('dh').textContent = 'Submitted plan';
-    $('dp').textContent = 'Only an administrator can approve it. You can change or delete your own plan while it waits.';
-  }
-  if (!ADMIN) {
-    $('keep').classList.add('go');
-    $('pq').placeholder = 'Look up a village';
-  }
+function boot() {
+  if (!ADMIN) $('pq').placeholder = 'Look up a village';
   $('ro').hidden = ADMIN;
   for (const [a, label] of Object.entries(AREA)) {
     $('ca').add(new Option(label, a));

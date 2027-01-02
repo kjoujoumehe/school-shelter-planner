@@ -178,6 +178,10 @@ dialog p{margin-bottom:10px}
 dialog label.tick{display:flex;gap:10px;align-items:center;font-size:16px;min-height:44px}
 dialog label.tick input{width:24px;height:24px;min-height:24px;padding:0;flex:none}
 dialog .warn{font-size:16px}
+#lbody{display:grid;gap:12px}
+.lvl{list-style:none;margin:0;padding:0}
+.lvl li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0}
+.lvl small{display:block;font-size:14px;color:var(--mute)}
 #toast{position:fixed;inset:12px 16px auto;margin:auto;max-width:min(460px,calc(100vw - 32px));width:fit-content;overflow-wrap:anywhere;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s;font-weight:500;z-index:9}
 #toast:empty{display:none}
 #toast.on{opacity:1}
@@ -244,7 +248,7 @@ dialog .warn{font-size:16px}
 <p id="gerr" class="r" role="alert"></p><p id="ghelp" class="m">No account, or forgot your password? Ask the administrator for a sign-in link.</p></div></section>
 
 <header><strong>School shelter planner</strong>
-<nav aria-label="Sections"><a href="#plan">Plan</a><a href="#clusters">Clusters</a><a href="#war">War areas</a><a href="#schools">Schools</a><a href="#draft" data-need="plan">For approval<span id="dcnt"></span></a><a href="#activated">Activated<span id="cnt"></span></a><a href="#guide">Guide</a></nav>
+<nav aria-label="Sections"><a href="#plan">Plan</a><a href="#clusters">Clusters</a><a href="#war">War areas</a><a href="#schools">Schools</a><a href="#draft" data-need="plan">Saved plan<span id="dcnt"></span></a><a href="#activated">Activated<span id="cnt"></span></a><a href="#guide">Guide</a></nav>
 <div id="me"><span id="meName"></span><a id="toAdmin" href="admin.html" hidden>Admin</a><button id="out">Sign out</button></div></header>
 <p id="offline" role="status" hidden></p>
 <p id="vo" hidden><b>View only.</b> You can try everything. Nothing you choose is saved.</p>
@@ -255,7 +259,7 @@ dialog .warn{font-size:16px}
 <div id="v-plan" class="plan">
   <h1>Plan</h1>
   <p class="unread note warn" role="alert" hidden></p>
-  <div id="editing" data-need="plan" hidden><span>You are changing the submitted plan <b id="ename"></b></span><button type="button" id="stop">Stop changing</button></div>
+  <div id="editing" data-need="plan" hidden><span>You are changing the saved plan <b id="ename"></b></span><button type="button" id="stop">Stop changing</button></div>
   <p id="dnote" class="m" data-need="plan" hidden></p>
   <div class="grid">
     <div class="mapcol">
@@ -267,9 +271,9 @@ dialog .warn{font-size:16px}
   <section id="planbar" aria-label="Your plan" hidden>
     <div class="pbsum"><p id="pbtext" aria-live="polite"></p><p id="pbnote" class="m"></p></div>
     <div class="btn">
-      <button type="button" id="keep" data-need="plan">Submit for approval</button>
-      <button type="button" class="go" id="act" data-need="admin">Activate this plan</button>
-      <button type="button" class="go" id="upd" data-need="plan" hidden>Submit the changes</button>
+      <button type="button" id="keep" data-need="plan">Save for later</button>
+      <button type="button" class="go" id="act" data-need="plan">Activate this plan</button>
+      <button type="button" class="go" id="upd" data-need="plan" hidden>Save the changes</button>
       <button type="button" data-dl="pdf" hidden>PDF</button>
       <button type="button" data-dl="xlsx" hidden>Excel</button>
       <button type="button" id="wipe">Clear</button>
@@ -328,8 +332,8 @@ dialog .warn{font-size:16px}
 </div>
 
 <div id="v-draft" class="pg" hidden>
-  <h1 id="dh">Plan waiting for approval</h1>
-  <p class="m" id="dp">One plan at a time waits here. Nobody is moved until an administrator approves it.</p>
+  <h1>Saved plan</h1>
+  <p class="m">One plan at a time can be saved here. Nobody is moved until it is activated.</p>
   <div id="dmsg" role="alert" hidden></div>
   <ol id="dlog"></ol>
   <div id="dplan" class="planlist" hidden></div>
@@ -340,18 +344,17 @@ dialog .warn{font-size:16px}
 
 <dialog id="ld" aria-labelledby="lt"><form method="dialog"><h2 id="lt">Change shelter levels</h2><div id="lbody"></div><p id="le" class="r" role="alert"></p></form></dialog>
 <dialog id="hd" aria-labelledby="ht"><form method="dialog"><h2 id="ht">Shelters in the war area</h2><p id="hs" style="font-weight:600"></p><ul id="hl" style="max-height:40vh;overflow:auto;padding-inline-start:20px"></ul><p>We cannot decide where they will go. They will relocate themselves, so no plan moves them.</p><div class="btn"><button type="button" class="go" id="hx">OK</button></div></form></dialog>
-<dialog id="kd" aria-labelledby="kt"><form method="dialog" id="kf"><h2 id="kt">Submit for approval</h2><p class="m" id="ks"></p><label for="kn">Name of the plan<input id="kn" maxlength="80" required autocomplete="off"></label><p id="ke" class="r" role="alert"></p><div class="btn"><button class="go" id="ky">Submit plan</button><button type="button" id="kx">Cancel</button></div></form></dialog>
-<dialog id="cd" aria-labelledby="ct"><form method="dialog" id="cf"><h2 id="ct">Approve this plan?</h2><p id="cs"></p><div id="cl" class="planlist" tabindex="0" role="group" aria-label="What this plan does"></div><p><b>Once work on it starts, it cannot be taken back.</b></p><p id="ce" class="r" role="alert"></p><div class="btn"><button class="go" id="cy">Approve plan</button><button type="button" id="cx">Not yet</button></div></form></dialog>
+<dialog id="kd" aria-labelledby="kt"><form method="dialog" id="kf"><h2 id="kt">Save for later</h2><p class="m" id="ks"></p><label for="kn">Name of the plan<input id="kn" maxlength="80" required autocomplete="off"></label><p id="ke" class="r" role="alert"></p><div class="btn"><button class="go" id="ky">Save plan</button><button type="button" id="kx">Cancel</button></div></form></dialog>
+<dialog id="cd" aria-labelledby="ct"><form method="dialog" id="cf"><h2 id="ct">Activate this plan?</h2><p id="cs"></p><div id="cw" class="note" hidden><p id="cwt" class="warn r"></p><label class="tick"><input type="checkbox" id="cwk"> I know that these students have no place yet</label></div><div id="cl" class="planlist" tabindex="0" role="group" aria-label="What this plan does"></div><p><b>Once work on it starts, it cannot be taken back.</b></p><p id="ce" class="r" role="alert"></p><div class="btn"><button class="go" id="cy">Activate plan</button><button type="button" id="cx">Not yet</button></div></form></dialog>
 <dialog id="rd" aria-labelledby="rt"><form method="dialog" id="rf"><h2 id="rt">Remove this plan?</h2><p>Remove it only if nothing has happened: nobody has moved and no school has been prepared. Check with the schools first.</p><p id="rw" class="warn" hidden>The plan you are making now will be replaced by the choices of this plan.</p><label for="rn">Why are you removing it?<textarea id="rn" rows="3" minlength="3" maxlength="300" required></textarea></label><p id="re" class="r" role="alert"></p><div class="btn"><button class="go" id="ry">Nothing has happened: remove</button><button type="button" id="rk">Something has happened: keep for good</button><button type="button" id="rx">Cancel</button></div></form></dialog>
-<dialog id="sd" aria-labelledby="st"><form method="dialog" id="sf"><h2 id="st">Send the plan back</h2><label for="bn">What should be changed?<textarea id="bn" rows="3" minlength="3" maxlength="500" required></textarea></label><p id="se" class="r" role="alert"></p><div class="btn"><button class="go" id="sy">Send back</button><button type="button" id="sx">Cancel</button></div></form></dialog>
 <p id="say" class="vh" aria-live="polite"></p>
 <div id="toast" role="status"></div>
 <script src="config.js?v=2"></script>
-<script src="session.js?v=9"></script>
-<script src="engine.js?v=1"></script>
+<script src="session.js?v=10"></script>
+<script src="engine.js?v=2"></script>
 <script src="map.js?v=4"></script>
-<script src="export.js?v=2"></script>
-<script src="guide.js?v=2"></script>
-<script src="app.js?v=19"></script>
+<script src="export.js?v=3"></script>
+<script src="guide.js?v=3"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

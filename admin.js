@@ -10,7 +10,7 @@
       return `<tr data-id="${esc(u.id)}"><td><b>${esc(u.name)}</b>${me ? ' (you)' : ''}<small>${esc(u.email)}</small></td><td>${me ? ROLE[u.role] : `<select aria-label="Role of ${esc(u.name)}">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</td><td>${st}</td><td><span class="btn">${me ? '' : `${u.active ? `<button data-a="link">${u.ready ? 'Reset password' : 'New link'}</button><button data-a="off">Remove access</button>` : '<button data-a="on">Restore access</button>'}`}</span></td></tr>`;
     }).join('');
   }
-  const MAY = { admin: 'You can design plans, approve submitted plans, activate plans, and manage people and roles.', planner: 'You can design plans and submit a plan for the administrator to approve.', viewer: 'You can design plans, see approved plans and watch how people and students move. Your designs are not saved.' };
+  const MAY = { admin: 'You can design, save and activate plans, open shelter levels, and manage people and roles.', planner: 'You can design plans, save them and activate them.', viewer: 'You can design plans and see activated plans and where the students move. Your designs are not saved.' };
   let message = '';
   function showLink(t, u) {
     const site = new URL('index.html', location.href).href, link = `${site}#invite=${t}`;
@@ -22,12 +22,12 @@
   async function load() {
     try {
       const [st, us, ac] = await Promise.all([S.api('/state'), S.api('/admin/users'), S.api('/admin/activity')]); users = us.users; draw();
-      const war = st.status.war || (await S.api('/guide')).yl, wait = st.draft && st.draft.status === 'waiting';
+      const war = st.status.war || (await S.api('/guide')).yl, wait = !!st.draft;
       $('wt').textContent = `${war.length} village${war.length === 1 ? ' is' : 's are'} in the war area now. Everyone sees a change as soon as you save it.`;
       $('wp').hidden = !wait; if (wait) $('wq').textContent = `${st.draft.name}, by ${st.draft.by}: ${st.draft.people} people.`;
-      $('kpi').innerHTML = [['Activated plans', st.plans.length], ['Plans waiting for approval', st.draft && st.draft.status === 'waiting' ? 1 : 0], ['People with access', users.filter((u) => u.active && u.ready).length], ['Links not used yet', users.filter((u) => u.active && !u.ready).length]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+      $('kpi').innerHTML = [['Activated plans', st.plans.length], ['Saved, not activated', wait ? 1 : 0], ['People with access', users.filter((u) => u.active && u.ready).length], ['Links not used yet', users.filter((u) => u.active && !u.ready).length]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
       // technical lines are left out, and the server's word "draft" is shown as on the other pages
-      const plain = (t) => t.replace(/^Red areas changed by/, 'War areas changed by').replace(/^Draft saved by/, 'Plan submitted by').replace(/^Draft updated by/, 'Submitted plan changed by').replace(/^Draft sent back by/, 'Submitted plan sent back by').replace(/^Draft deleted by/, 'Submitted plan deleted by').replace(/ set to occ by/, ' set to Occupied now by').replace(/ set to off by/, ' set to Do not use by').replace(/ set to new by/, ' set to Renovated, protect by').replace(/ set to ok by/, ' set to Available by');
+      const plain = (t) => t.replace(/^Red areas changed by/, 'War areas changed by').replace(/^Draft saved by/, 'Plan saved by').replace(/^Draft updated by/, 'Saved plan changed by').replace(/^Draft sent back by/, 'Saved plan sent back by').replace(/^Draft deleted by/, 'Saved plan deleted by').replace(/ set to occ by/, ' set to Occupied now by').replace(/ set to off by/, ' set to Do not use by').replace(/ set to new by/, ' set to Renovated, protect by').replace(/ set to ok by/, ' set to Available by');
       $('act').innerHTML = ac.activity.filter((a) => !/^(Draft file by|Plan by|Add files via upload|Create |Update |Delete )/.test(a.what)).map((a) => ({ ...a, what: plain(a.what) })).map((a) => `<li><time datetime="${esc(a.at)}">${esc(when(a.at))}</time><span>${esc(a.what)}</span></li>`).join('') || '<li>No activity yet.</li>';
     } catch (e) { toast(S.say(e, 'The admin page could not be loaded. Try again.'), 1); }
   }

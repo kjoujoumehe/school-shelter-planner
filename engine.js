@@ -27,8 +27,13 @@ function km(a, b) {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
+// the levels open for shelters, in words. "three" are the open levels that may also use 2 + 2 + 2
+const levelsText = (levels, three) => 'Shelter levels open: ' +
+  levels.map(l => 'P' + l + ' (3 + 3' + (three.includes(l) ? ' and 2 + 2 + 2' : '') + ')').join(', ');
+
 /* ---------- matching: every guest gets one slot, a host has free[h] slots ---------- */
-// M = {adj: guest -> hosts it fits, free: slots per host, closed: {}, load: host -> guests}
+// The third slot of host h is a place of its own, written -h: only schools of a level with 2 + 2 + 2 open may use it.
+// M = {adj: guest -> places it fits, free: slots per place, closed: {}, load: place -> guests}
 function augment(M, g, seen) {
   for (const h of M.adj.get(g)) {
     if (M.closed.has(h) || seen.has(h) || !M.free.get(h)) continue;
@@ -45,9 +50,13 @@ const copy = M => ({ adj: M.adj, free: M.free, closed: new Set(M.closed), load: 
 // school c becomes a shelter: it stops hosting and, if it has students, becomes a guest. null when somebody is left over
 function close(M, c, hasStudents) {
   const N = copy(M);
-  N.closed.add(c);
-  const out = N.load.get(c) || [];
-  if (N.load.has(c)) N.load.set(c, []);
+  const out = [];
+  for (const p of [c, -c]) {
+    N.closed.add(p);
+    if (!N.load.has(p)) continue;
+    out.push(...N.load.get(p));
+    N.load.set(p, []);
+  }
   if (hasStudents) out.push(c);
   for (const g of out) if (!augment(N, g, new Set())) return null;
   return N;
@@ -104,7 +113,7 @@ function largest(cands, base) {
     }
     return set;
   };
-  const hosts = s => base.adj.has(s.id) ? base.adj.get(s.id).length : 99;
+  const hosts = s => base.adj.has(s.id) ? base.adj.get(s.id).filter(p => p > 0).length : 99;
   const orders = [
     (a, b) => students(a) - students(b),
     (a, b) => beds(b) / (students(b) + 40) - beds(a) / (students(a) + 40),
@@ -167,7 +176,20 @@ function taken(world, host) {
   for (const id in world.placed) if (world.placed[id].h === host.id) t.add(world.placed[id].slot);
   return t;
 }
-const freeSlots = t => Math.max(0, 3 - t.size);
+const lowSlots = t => 2 - (t.has(0) ? 1 : 0) - (t.has(1) ? 1 : 0); // full week and 3 + 3
+const thirdSlot = t => t.has(2) ? 0 : 1;                           // 2 + 2 + 2
+// the places of these hosts, for the matching; "slots" gives the used slots of a host
+function places(hosts, slots) {
+  const free = new Map();
+  for (const h of hosts) { free.set(h.id, lowSlots(slots(h))); free.set(-h.id, thirdSlot(slots(h))); }
+  return free;
+}
+// the places a guest may use: first every host in 3 + 3, then the third slots when its level has 2 + 2 + 2
+function options(world, guest, hosts) {
+  const ids = hosts.filter(h => fits(guest, h)).map(h => h.id);
+  return world.three.includes(guest.lv) ? ids.concat(ids.map(id => -id)) : ids;
+}
+const seatsLeft = (world, t) => lowSlots(t) + (world.three.length ? thirdSlot(t) : 0);
 // schools in the building as used for days: an emptied slot stays empty, so nobody changes days because of it
 const parts = t => t.size ? Math.min(3, Math.max(t.size, Math.max(...t) + 1)) : 0;
 
@@ -175,6 +197,7 @@ const parts = t => t.size ? Math.min(3, Math.max(t.size, Math.max(...t) + 1)) : 
 function build(D, opt) {
   opt = opt || {};
   const levels = (opt.levels || ['3']).slice();
+  const three = (opt.three || levels).filter(l => levels.includes(l)); // levels that may also use 2 + 2 + 2
   const status = opt.status || (s => s.off || 'ok');
   const list = D.slice().sort((a, b) => a.id - b.id);
   const by = {};
@@ -184,13 +207,15 @@ function build(D, opt) {
   const canHost = s => (state.get(s.id) === 'ok' || state.get(s.id) === 'new') && !s.cl && s.cap > 0 && !!s.st;
 
   const past = replay(opt.done || [], by);
-  const world = { levels, by, clusters: {}, shelters: {}, placed: {}, homeless: [], lost: [] };
+  const world = { levels, three, by, clusters: {}, shelters: {}, placed: {}, homeless: [], lost: [] };
   for (const [id, q] of past.shelters) {
     if (war(by[id])) world.lost.push({ id, people: q.people });
     else world.shelters[id] = { people: q.people, plan: q.plan };
   }
   for (const [id, q] of past.placed) {
     const s = by[id], h = by[q.h];
+    // the owner's rule: when a school's village is a war area its students are gone, also from a building they had moved to.
+    // Nobody knows where they will arrive, so no seat is kept
     if (war(s) || !students(s)) continue;
     const ok = q.slot !== null && h && h.k === s.k && !world.shelters[h.id] &&
       ['ok', 'new'].includes(state.get(h.id)) && !h.cl;
@@ -212,14 +237,9 @@ function build(D, opt) {
 
   function cluster(name, schools) {
     const orange = s => !war(s) && !!world.shelters[s.id];
-    const free = new Map(), busy = new Map();
-    for (const h of schools) {
-      if (!canHost(h) || orange(h)) continue;
-      const t = taken(world, h);
-      free.set(h.id, freeSlots(t));
-      busy.set(h.id, t.size > (students(h) > 0 ? 1 : 0)); // already holds moved schools
-    }
-    const hostList = schools.filter(h => free.has(h.id));
+    const hostList = schools.filter(h => canHost(h) && !orange(h));
+    const free = places(hostList, h => taken(world, h));
+    const busy = new Map(hostList.map(h => [h.id, taken(world, h).size > (students(h) > 0 ? 1 : 0)])); // already holds moved schools
     const homeless = world.homeless.filter(g => (by[g.id].k || 'No cluster') === name).map(g => by[g.id]);
 
     const allowed = s => state.get(s.id) === 'ok' && !s.cl && levels.includes(s.lv) && s.lv !== 'U' &&
@@ -236,7 +256,7 @@ function build(D, opt) {
 
     const adj = new Map();
     for (const g of homeless.concat(cands))
-      if (students(g)) adj.set(g.id, hostList.filter(h => fits(g, h)).map(h => h.id));
+      if (students(g)) adj.set(g.id, options(world, g, hostList));
     let base = matcher(adj, free);
     const problem = [];
     for (const g of homeless) {
@@ -247,11 +267,16 @@ function build(D, opt) {
     // level by level, P3 first: a later level only adds greens, it never takes one away
     const green = new Set();
     let closed = base;
+    // and inside a level 3 + 3 first: opening 2 + 2 + 2 only adds greens of that level too
+    const narrow = new Map([...adj].map(([id, list]) => [id, list.filter(p => p > 0)]));
     for (const level of LEVELS) {
       if (!levels.includes(level)) continue;
-      for (const s of largest(cands.filter(c => c.lv === level), closed)) {
-        closed = close(closed, s.id, students(s) > 0);
-        green.add(s.id);
+      for (const step of three.includes(level) ? [narrow, adj] : [adj]) {
+        closed = { ...closed, adj: step === adj ? adj : new Map([...adj].map(([id, list]) => [id, by[id].lv === level && !homeless.includes(by[id]) ? narrow.get(id) : list])) };
+        for (const s of largest(cands.filter(c => c.lv === level && !green.has(c.id)), closed)) {
+          closed = close(closed, s.id, students(s) > 0);
+          green.add(s.id);
+        }
       }
     }
     const C = {
@@ -270,14 +295,15 @@ function build(D, opt) {
           state.get(s.id) === 'new' ? 'new' :
           s.lv === 'U' ? 'norating' :
           !levels.includes(s.lv) ? 'level' :
-          students(s) && (!s.st || (cands.includes(s) && !close(base, s.id, true))) ? 'big' : 'needed';
+          students(s) && !s.st ? 'nograde' :
+          students(s) && cands.includes(s) && !close(base, s.id, true) ? 'big' : 'needed';
       }
       C.role[s.id] = role;
       if (why) C.why[s.id] = why;
       if (role !== 'war') C.students += students(s);
       if (role === 'grey' && (why !== 'nodata')) C.stay += students(s);
       if (role === 'blue') C.teach.push(s.id);
-      if (role === 'blue' && free.has(s.id)) C.left += freeSlots(taken(world, s)) * s.cap;
+      if (role === 'blue' && free.has(s.id)) C.left += seatsLeft(world, taken(world, s)) * s.cap;
       if (role === 'green') C.green.push(s.id);
       if (role === 'orange') { C.open.push(s.id); C.people += beds(s); }
       if (role === 'green' || role === 'orange') C.peopleMax += beds(s);
@@ -303,13 +329,13 @@ function place(world, picks) {
     const homeless = world.homeless.filter(g => nameOf(by[g.id]) === name && !C.problem.includes(g.id));
     // everybody who may still need a place: homeless schools, then every green with students
     const waiting = homeless.map(g => g.id).concat(C.green.filter(id => students(by[id]) > 0));
-    const adj = new Map(waiting.map(id => [id, hosts.filter(h => fits(by[id], h)).map(h => h.id)]));
+    const adj = new Map(waiting.map(id => [id, options(world, by[id], hosts)]));
     rooms.set(name, { C, hosts, slots, adj, waiting: new Set(waiting) });
   }
 
   // can everybody still waiting be seated?
   const possible = room => {
-    const M = matcher(room.adj, new Map(room.hosts.map(h => [h.id, freeSlots(room.slots.get(h.id))])));
+    const M = matcher(room.adj, places(room.hosts, h => room.slots.get(h.id)));
     for (const g of room.waiting) if (!augment(M, g, new Set())) return false;
     return true;
   };
@@ -317,13 +343,16 @@ function place(world, picks) {
   function move(room, s, from) {
     const count = h => room.slots.get(h.id).size;
     const far = h => { const d = km(s, h); return d === null ? 5 : d; };
-    const H = room.hosts.filter(h => fits(s, h) && freeSlots(room.slots.get(h.id)) > 0).sort((a, b) =>
+    const wide = world.three.includes(s.lv);
+    const H = room.hosts.filter(h => fits(s, h)).sort((a, b) =>
       (b.id === s.pl) - (a.id === s.pl) || deskNote(s, a) - deskNote(s, b) || count(a) - count(b) || far(a) - far(b) || a.id - b.id);
     room.waiting.delete(s.id);
-    for (const h of H) {
+    // the first free slot of each host; only then a third slot before its turn, when a school that needs 3 + 3 must keep the second
+    const tries = H.map(h => [h, [0, 1, 2].find(x => !room.slots.get(h.id).has(x))])
+      .concat(H.filter(h => lowSlots(room.slots.get(h.id))).map(h => [h, 2]));
+    for (const [h, slot] of tries) {
       const t = room.slots.get(h.id);
-      let slot = 0;
-      while (t.has(slot)) slot++;
+      if (slot === undefined || t.has(slot) || (slot === 2 && !wide)) continue;
       t.add(slot);
       if (possible(room)) {
         const m = { s: s.id, h: h.id, slot, n: students(s), am: s.am || 0, pm: s.pm || 0, km: km(s, h), desk: deskNote(s, h), again: from !== undefined };
@@ -348,7 +377,7 @@ function place(world, picks) {
     const s = by[id];
     const room = s && rooms.get(nameOf(s));
     // a shelter that is already open only asks for the homeless schools of its cluster to be seated (done above)
-    if (room && room.C.role[s.id] === 'orange') continue;
+    if (room && (room.C.role[s.id] === 'orange' || world.homeless.some(g => g.id === s.id))) continue;
     if (!room || room.C.role[s.id] !== 'green') { R.fail.push(id); continue; }
     if (students(s) && !move(room, s)) { R.fail.push(s.id); continue; }
     R.people += beds(s);
@@ -358,7 +387,7 @@ function place(world, picks) {
     R.left[name] = 0;
     for (const h of room.hosts) {
       const t = room.slots.get(h.id), before = taken(world, h);
-      R.left[name] += freeSlots(t) * h.cap;
+      R.left[name] += seatsLeft(world, t) * h.cap;
       if (t.size > (students(h) > 0 ? 1 : 0)) {
         R.count[h.id] = parts(t);
         R.was[h.id] = parts(before);
@@ -386,12 +415,14 @@ function record(world, picks, opt) {
   });
   const stu = [];
   for (const m of R.moves) if (m.again)
-    for (const o of shifts(m)) stu.push({ id: m.from, home: m.s, o, from: o, to: o, h: m.h, n: whole(m[o]), d: d(m.km), slot: m.slot });
+    for (const o of shifts(m)) stu.push({ id: m.from, home: m.s, o, from: o, to: o, h: m.h, n: whole(m[o]), d: d(m.km), slot: m.slot, desk: m.desk ? 1 : 0 });
 
-  const clusters = (opt.clusters || [...new Set(moves.map(m => by[m.id].k).concat(stu.map(g => by[g.home].k)))]).slice();
+  // also the clusters where a school that lost its place found no new one: the plan has to say so
+  const waiting = world.homeless.filter(g => bad.has(g.id)).map(g => by[g.id].k);
+  const clusters = (opt.clusters || [...new Set(moves.map(m => by[m.id].k).concat(stu.map(g => by[g.home].k), waiting))]).slice();
   const where = clusters.join(', ');
   return {
-    kind: 'cluster', seq: [], phase: 0, war: (opt.war ? [...opt.war] : []), levels: world.levels.slice(), clusters,
+    kind: 'cluster', seq: [], phase: 0, war: (opt.war ? [...opt.war] : []), levels: world.levels.slice(), three: world.three.slice(), clusters,
     where: where.length > 200 ? clusters.length + ' clusters' : where,
     people: moves.reduce((t, m) => t + m.people, 0), evac: [], reuse: [], moves, stu
   };
@@ -427,6 +458,7 @@ function check(plan) {
     if (g.h === guest) bad('School ' + guest + ' moves to itself');
     if (shelters.has(g.h)) bad('School ' + g.h + ' is a shelter and a host');
     if (![0, 1, 2].includes(g.slot)) bad('Wrong time slot for school ' + guest);
+    if (g.slot === 2 && Array.isArray(plan.three) && !plan.three.length) bad('2 + 2 + 2 is not open, school ' + guest);
     if (!(g.n > 0)) bad('No students in a move of school ' + guest);
     const key = g.h + ':' + g.slot;
     if (slot.has(key) && slot.get(key) !== guest) bad('Two schools in one time slot of school ' + g.h);
@@ -450,5 +482,5 @@ function check(plan) {
   return out;
 }
 
-root.Engine = { LEVELS, DAYS, WAY, beds, need, small, big, fits, deskNote, km, build, place, record, check };
+root.Engine = { LEVELS, DAYS, WAY, levelsText, beds, need, small, big, fits, deskNote, km, build, place, record, check };
 })(typeof window !== 'undefined' ? window : this);
