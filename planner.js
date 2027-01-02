@@ -128,8 +128,8 @@ const buildWorld = (done, opt = {}) =>
 function refreshWorld() {
   const key = JSON.stringify([stat, saved, plans.map(p => p.id)]);
   if (key === worldKey) return false;
+  world = buildWorld(plans);   // build first: if it ever throws, the old key stays and the page keeps the last good world
   worldKey = key;
-  world = buildWorld(plans);
   return true;
 }
 const clusterOf = s => s.k || 'No cluster';
@@ -1448,10 +1448,16 @@ document.addEventListener('click', async e => {
 });
 
 /* ---------- guide ---------- */
+// the guide and war notes come from guide.json (only someone with the private repository can write them); still, strip
+// anything that could act even under the content-security-policy: scripts, frames, meta refresh, event handlers
+const safeHtml = s => String(s || '')
+  .replace(/<\s*\/?\s*(script|iframe|object|embed|link|meta|base|form|style|svg|math)\b[^>]*>/gi, '')
+  .replace(/\son\w+\s*=/gi, ' data-x=')
+  .replace(/(href|src|action)\s*=\s*(["']?)\s*javascript:/gi, '$1=$2');
 function guide() {
-  $('gd').innerHTML = (window.GUIDE_HTML || '') + `<section class="limits">${S.guide.limits || ''}</section>`;
+  $('gd').innerHTML = (window.GUIDE_HTML || '') + `<section class="limits">${safeHtml(S.guide.limits)}</section>`;
   for (const e of $('gd').querySelectorAll('[data-symbol]')) e.innerHTML = mark(e.dataset.symbol, 26);
-  $('wnote').innerHTML = S.guide.warNote || '';
+  $('wnote').innerHTML = safeHtml(S.guide.warNote);
 }
 
 /* ---------- pages ---------- */
@@ -1486,8 +1492,9 @@ addEventListener('hashchange', view);
 
 /* ---------- shared state: everyone sees the same draft and plans ---------- */
 const plansCache = new Map();
-const known = p => !!p && p.kind === 'cluster' && Array.isArray(p.moves) && p.moves.every(m => by[m.id] && Array.isArray(m.go) && m.go.every(g => by[g.h])) &&
-  (p.stu || []).every(g => by[g.home] && by[g.h]);
+// a plan this version can show: the whole test is inside try, so a broken stored plan never stops the page loading
+const known = p => { try { return !!p && p.kind === 'cluster' && Array.isArray(p.moves) && p.moves.every(m => m && by[m.id] && Array.isArray(m.go) && m.go.every(g => g && by[g.h])) &&
+  (p.stu || []).every(g => g && by[g.home] && by[g.h]) && Engine.check(p).length === 0; } catch { return false; } };
 async function take(st) {
   ticket++;
   const list = await Promise.all(st.plans.map(async id => {

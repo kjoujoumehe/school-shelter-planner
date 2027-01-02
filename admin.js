@@ -28,7 +28,7 @@
       $('kpi').innerHTML = [['Activated plans', st.plans.length], ['Saved, not activated', wait ? 1 : 0], ['People with access', users.filter((u) => u.active && u.ready).length], ['Links not used yet', users.filter((u) => u.active && !u.ready).length]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
       // technical lines are left out, and the server's word "draft" is shown as on the other pages
       const plain = (t) => t.replace(/^Red areas changed by/, 'War areas changed by').replace(/^Draft saved by/, 'Plan saved by').replace(/^Draft updated by/, 'Saved plan changed by').replace(/^Draft sent back by/, 'Saved plan sent back by').replace(/^Draft deleted by/, 'Saved plan deleted by').replace(/ set to occ by/, ' set to Occupied now by').replace(/ set to off by/, ' set to Do not use by').replace(/ set to new by/, ' set to Renovated, protect by').replace(/ set to ok by/, ' set to Available by');
-      $('act').innerHTML = ac.activity.filter((a) => !/^(Draft file by|Plan by|Add files via upload|Create |Update |Delete )/.test(a.what)).map((a) => ({ ...a, what: plain(a.what) })).map((a) => `<li><time datetime="${esc(a.at)}">${esc(when(a.at))}</time><span>${esc(a.what)}</span></li>`).join('') || '<li>No activity yet.</li>';
+      $('act').innerHTML = ac.activity.filter((a) => !/^(Draft file by|Plan by|Add files via upload|Merge |(Create|Update|Delete) [\w./-]+\.(json|js)\b)/.test(a.what) && !/ signed out( everywhere)?$/.test(a.what)).map((a) => ({ ...a, what: plain(a.what) })).map((a) => `<li><time datetime="${esc(a.at)}">${esc(when(a.at))}</time><span>${esc(a.what)}</span></li>`).join('') || '<li>No activity yet.</li>';
     } catch (e) { toast(S.say(e, 'The admin page could not be loaded. Try again.'), 1); }
   }
   async function update(body, done) {
@@ -50,7 +50,7 @@
   $('lw').onclick = async () => { try { await navigator.clipboard.writeText(message); $('lw').textContent = 'Copied'; } catch { $('lw').textContent = 'Could not copy'; } setTimeout(() => { $('lw').textContent = 'Copy message'; }, 1800); };
   $('out').onclick = S.signOut;
   function start(u) { if (u.role !== 'admin') { location.replace('index.html'); return; } $('meName').textContent = `${u.name}, ${ROLE[u.role]}`; document.body.classList.remove('locked'); load(); }
-  const submit = (form, go) => form.addEventListener('submit', async (e) => { e.preventDefault(); const b = form.querySelector('button'); b.disabled = true; $('gerr').textContent = ''; try { start(await go()); } catch (x) { $('gerr').textContent = S.say(x); } b.disabled = false; });
+  const submit = (form, go) => form.addEventListener('submit', async (e) => { e.preventDefault(); const b = form.querySelector('button'); b.disabled = true; $('gerr').textContent = ''; try { const u = await go(); form.reset(); start(u); } catch (x) { $('gerr').textContent = S.say(x); } b.disabled = false; });
   submit($('gin'), () => S.login($('ge').value, $('gp').value));
   submit($('gset'), () => S.setup({ key: $('sk').value, name: $('sn').value, email: $('se').value, password: $('sp').value }));
   (async () => {

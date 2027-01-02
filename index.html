@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>School shelter planner</title>
 <meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://school-shelter-planner.kjoujou.workers.dev; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,500&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
 <style>
@@ -244,7 +245,7 @@ dialog .warn{font-size:16px}
 <section id="gate" aria-labelledby="gt"><div class="gbox"><p class="gbrand">School shelter planner</p>
 <h1 id="gt">Sign in</h1><p id="gn" class="m">Emergency shelter plans for displaced people in public schools across Lebanon.</p>
 <form id="gin"><label for="ge">Email<input id="ge" type="email" autocomplete="username" required></label><label for="gp">Password<input id="gp" type="password" autocomplete="current-password" required></label><button class="go">Sign in</button></form>
-<form id="gnew" hidden><input type="email" id="gne" autocomplete="username" hidden><label for="g1">New password, at least 10 characters<input id="g1" type="password" autocomplete="new-password" minlength="10" required></label><label for="g2">Repeat the password<input id="g2" type="password" autocomplete="new-password" minlength="10" required></label><button class="go">Set password and sign in</button></form>
+<form id="gnew" hidden><input type="email" id="gne" autocomplete="username" hidden><label for="g1">New password, at least 12 characters<input id="g1" type="password" autocomplete="new-password" minlength="12" required></label><label for="g2">Repeat the password<input id="g2" type="password" autocomplete="new-password" minlength="12" required></label><button class="go">Set password and sign in</button></form>
 <p id="gerr" class="r" role="alert"></p><p id="ghelp" class="m">No account, or forgot your password? Ask the administrator for a sign-in link.</p></div></section>
 
 <header><strong>School shelter planner</strong>
@@ -350,11 +351,11 @@ dialog .warn{font-size:16px}
 <p id="say" class="vh" aria-live="polite"></p>
 <div id="toast" role="status"></div>
 <script src="config.js?v=2"></script>
-<script src="session.js?v=10"></script>
+<script src="session.js?v=11"></script>
 <script src="engine.js?v=2"></script>
 <script src="map.js?v=4"></script>
 <script src="export.js?v=3"></script>
 <script src="guide.js?v=3"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

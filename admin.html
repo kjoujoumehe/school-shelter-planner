@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Admin, School shelter planner</title><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Admin, School shelter planner</title><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://school-shelter-planner.kjoujou.workers.dev; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d1a20);--ink:light-dark(#0e2a35,#e9f0f2);--mute:light-dark(#4d646e,#9fb3bb);--line:light-dark(#cfdadf,#29404a);--field:light-dark(#eef4f6,#14262e);--deep:light-dark(#103c4c,#09242f);--on:#fff;--onm:#b9d3dc;--dl:#3a6473;--red:light-dark(#c4122f,#ff7183);--green:light-dark(#08773b,#4ccb84);--key:#ffd84a}
@@ -22,7 +22,7 @@ ol{list-style:none;margin:8px 0 0;padding:0}ol li{display:grid;grid-template-col
 <body class="locked">
 <section id="gate" aria-labelledby="gt"><div class="gbox"><p class="gbrand">School shelter planner</p><h1 id="gt">Admin sign in</h1>
 <form id="gin"><label for="ge">Email<input id="ge" type="email" autocomplete="username" required></label><label for="gp">Password<input id="gp" type="password" autocomplete="current-password" required></label><button class="go">Sign in</button></form>
-<form id="gset" hidden><p class="m">No administrator exists yet. Enter the setup key you saved in Cloudflare and create your own account.</p><label for="sk">Setup key<input id="sk" type="password" autocomplete="off" required></label><label for="sn">Your name<input id="sn" autocomplete="name" maxlength="80" required></label><label for="se">Email<input id="se" type="email" autocomplete="username" required></label><label for="sp">Password, at least 10 characters<input id="sp" type="password" autocomplete="new-password" minlength="10" required></label><button class="go">Create administrator</button></form>
+<form id="gset" hidden><p class="m">No administrator exists yet. Enter the setup key you saved in Cloudflare and create your own account.</p><label for="sk">Setup key<input id="sk" type="password" autocomplete="off" required></label><label for="sn">Your name<input id="sn" autocomplete="name" maxlength="80" required></label><label for="se">Email<input id="se" type="email" autocomplete="username" required></label><label for="sp">Password, at least 12 characters<input id="sp" type="password" autocomplete="new-password" minlength="12" required></label><button class="go">Create administrator</button></form>
 <p id="gerr" class="r" role="alert"></p></div></section>
 <header><strong>School shelter planner</strong><div id="me"><span id="meName"></span><a href="index.html">Open the planner</a><button id="out">Sign out</button></div></header>
 <main class="pg">
@@ -36,4 +36,4 @@ ol{list-style:none;margin:8px 0 0;padding:0}ol li{display:grid;grid-template-col
 <dl class="roles"><div><dt>Administrator</dt><dd>Does everything: shelter levels, war areas, plans, school availability, people and roles. Only administrators open a shelter level or 2 + 2 + 2, change the war areas, and remove the latest plan or mark it as carried out.</dd></div><div><dt>Planner</dt><dd>Designs plans, saves them and activates them. No approval is needed. Can change or delete their own saved plan. Cannot remove an activated plan.</dd></div><div><dt>Viewer</dt><dd>Designs a plan, sees activated plans. Cannot see the saved plan, save, activate or download.</dd></div></dl></section>
 <section><h2>Activity</h2><p class="m">The latest 60 changes, newest first.</p><ol id="act"></ol></section>
 </main><div id="toast" role="status"></div>
-<script src="config.js?v=2"></script><script src="session.js?v=10"></script><script src="admin.js?v=8"></script></body></html>
+<script src="config.js?v=2"></script><script src="session.js?v=11"></script><script src="admin.js?v=9"></script></body></html>
