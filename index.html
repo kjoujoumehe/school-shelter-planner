@@ -128,6 +128,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 .fl input,.fl select{font-weight:400}
 #q,#pq{width:300px;max-width:100%}
 .scroll{overflow-x:auto}
+#mv-map{height:clamp(360px,calc(100dvh - 340px),680px)}#mv-box{margin-top:14px}#mv-legend{display:flex;flex-wrap:wrap;gap:4px 18px;list-style:none;margin:8px 0 0;padding:0;font-size:14px}#mv-legend li{display:flex;gap:6px;align-items:center}#mv-off:empty,#mv-e1:empty,#mv-e2:empty,#mv-msg:empty{display:none}#mv-count{margin-top:12px}#v-moves h2{margin-bottom:8px}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th{text-align:start;vertical-align:bottom;border-bottom:2px solid var(--ink);padding:0 10px 0 0;font-size:14px;font-weight:600}
 th button{border:0;background:none;padding:0;min-width:44px;font-size:14px;text-align:start;line-height:1.3}
@@ -229,7 +230,7 @@ dialog .warn{font-size:16px}
   .cards thead th{flex:none}
   .cards thead th button{white-space:nowrap;font-weight:500}
   .plan,.pg{padding-inline:16px}
-  #wmap{height:52vh;height:52dvh;min-height:300px}
+  #wmap,#mv-map{height:52vh;height:52dvh;min-height:300px}
   #planbar{gap:6px;padding:6px 8px;margin-inline:-8px}
   #pbtext{font-size:15px}
   #pbnote{font-size:13px;line-height:1.3}
@@ -249,15 +250,15 @@ dialog .warn{font-size:16px}
 <p id="gerr" class="r" role="alert"></p><p id="ghelp" class="m">No account, or forgot your password? Ask the administrator for a sign-in link.</p></div></section>
 
 <header><strong>School shelter planner</strong>
-<nav aria-label="Sections"><a href="#plan">Plan</a><a href="#clusters">Clusters</a><a href="#war">War areas</a><a href="#schools">Schools</a><a href="#draft" data-need="plan">Saved plan<span id="dcnt"></span></a><a href="#activated">Activated<span id="cnt"></span></a><a href="#guide">Guide</a></nav>
+<nav aria-label="Sections"><a href="#plan" data-need="plan">Plan</a><a href="#moves">Shelters and moves</a><a href="#clusters" data-need="plan">Clusters</a><a href="#war" data-need="plan">War areas</a><a href="#schools" data-need="plan">Schools</a><a href="#draft" data-need="plan">Saved plan<span id="dcnt"></span></a><a href="#activated" data-need="plan">Activated<span id="cnt"></span></a><a href="#guide" data-need="plan">Guide</a></nav>
 <div id="me"><span id="meName"></span><a id="toAdmin" href="admin.html" hidden>Admin</a><button id="out">Sign out</button></div></header>
 <p id="offline" role="status" hidden></p>
-<p id="vo" hidden><b>View only.</b> You can try everything. Nothing you choose is saved.</p>
-<div id="levels" role="group" aria-label="Shelter levels"></div>
+<p id="vo" hidden><b>View only.</b> You see the activated plans and can download them.</p>
+<div id="levels" data-need="plan" role="group" aria-label="Shelter levels"></div>
 <p id="wait" role="status" style="padding:24px 20px;margin:0" hidden>Loading the schools.</p>
 
 <main>
-<div id="v-plan" class="plan">
+<div id="v-plan" class="plan" data-need="plan">
   <h1>Plan</h1>
   <p class="unread note warn" role="alert" hidden></p>
   <div id="editing" data-need="plan" hidden><span>You are changing the saved plan <b id="ename"></b></span><button type="button" id="stop">Stop changing</button></div>
@@ -282,6 +283,8 @@ dialog .warn{font-size:16px}
     </div>
   </section>
 </div>
+
+<div id="v-moves" class="pg" hidden></div>
 
 <div id="v-clusters" class="pg" hidden>
   <h1>Clusters</h1>
@@ -351,11 +354,12 @@ dialog .warn{font-size:16px}
 <p id="say" class="vh" aria-live="polite"></p>
 <div id="toast" role="status"></div>
 <script src="config.js?v=2"></script>
-<script src="session.js?v=11"></script>
+<script src="session.js?v=12"></script>
 <script src="engine.js?v=2"></script>
 <script src="map.js?v=4"></script>
-<script src="export.js?v=3"></script>
+<script src="export.js?v=4"></script>
+<script src="moves.js?v=1"></script>
 <script src="guide.js?v=3"></script>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

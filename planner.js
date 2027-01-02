@@ -1461,7 +1461,7 @@ function guide() {
 }
 
 /* ---------- pages ---------- */
-const PAGES = ['plan', 'clusters', 'war', 'schools', ...(MAY ? ['draft'] : []), 'activated', 'guide'];
+const PAGES = ['plan', 'moves', 'clusters', 'war', 'schools', ...(MAY ? ['draft'] : []), 'activated', 'guide'];
 function render() {
   if (!world) return;
   levelBar();
@@ -1484,6 +1484,7 @@ function view() {
     } else a.removeAttribute('aria-current');
   }
   render();
+  if (now === 'moves') { Moves.start(); Moves.show(); }
   if (now === 'plan' && map) map.draw();
   if (now === 'war' && wmap) wmap.draw();
   scrollTo(0, 0);
@@ -1541,6 +1542,7 @@ async function take(st) {
 const sync = () => syncing ??= (n => S.api('/state').then(st => (n === ticket ? take(st) : 0)))(ticket)
   .catch(e => {
     if (e.code === 'signin') return;
+    if (e.code === 'role') { location.reload(); return; } // an administrator made this person a viewer
     console.error(e);
     if (!ready) { ready = true; log(); draftPage(); }
     $('offline').textContent = 'The shared plans could not be loaded. Trying again shortly.';

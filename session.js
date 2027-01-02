@@ -15,7 +15,8 @@ window.SHELTER = (() => {
     busy: 'Several people are saving at once. Try again in a moment.', too_many: 'Too many tries. Wait 15 minutes and try again.', name: 'Enter a name.',
     password: 'Choose a password of at least 12 characters that is not easy to guess: not your name, your email or a common word.', last_admin: 'There must always be at least one administrator. Make someone else an administrator first.', invite: 'This sign-in link has expired or was already used. Ask the administrator for a new one.', email: 'Enter a valid email address.', exists: 'Someone with this email already has access.',
     self: 'You cannot change your own role or access.', setup_key: 'That setup key is not right.', already_set_up: 'An administrator already exists. Sign in instead.', not_set_up: 'The server is not fully set up yet.', token: 'The key that opens the private data has expired. The administrator has to make a new GitHub token.', storage: 'The private data repository could not be reached. Try again in a minute.', plan: 'This plan could not be read by the server.', levels: 'Shelter levels change one step at a time, in order. Reload and try again.',
-    levels_changed: 'Another administrator changed the levels. Look again before you decide.', war_changed: 'Another administrator changed the war areas. Your changes are still here: check them and save again.',
+    view: 'Choose what this viewer may see: all of Lebanon or one REO.', more: 'There is a lot to load. Try again in a moment.',
+    levels_changed:'Another administrator changed the levels. Look again before you decide.', war_changed: 'Another administrator changed the war areas. Your changes are still here: check them and save again.',
   };
   S.say = (e, other) => WORDS[e && e.code] || other || 'That did not work. Try again.';
   S.api = async (path, body) => {

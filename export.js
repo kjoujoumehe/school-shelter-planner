@@ -903,7 +903,210 @@ window.Exports = (function () {
     return iso ? base + ' (' + iso + ')' : base;
   }
 
+  // ---- A list (the "Shelters and moves" page): what is on the screen, as Excel or PDF.
+  // doc = { title, lines: [], tables: [{ name, cols: [[header, relative width]], rows: [[]], empty }] }
+  // It needs no plan and no school list.
+  // For the PDF only: doc.picture = { canvas, caption, legend: [[role, text]] } goes on page 1.
+  const cellText = v => (v == null ? '' : String(v).replace(/\r\n?/g, '\n'));
+
+  function listSheets(doc) {
+    const used = new Set();
+    const top = [doc.title, ...(doc.lines || [])].map(cellText);
+    return (doc.tables || []).map((t, i) => {
+      // a sheet name: at most 31 characters, none of []:*?/\ and each only once
+      const base = cellText(t.name).replace(/[\[\]:*?\/\\'\x00-\x1f]+/g, ' ').trim().slice(0, 31).trim() || 'Sheet ' + (i + 1);
+      let name = base;
+      for (let n = 2; used.has(name.toLowerCase()); n++) name = base.slice(0, 30 - String(n).length).trim() + ' ' + n;
+      used.add(name.toLowerCase());
+
+      const plain = t.cols.map((q, x) => (/CERD/i.test(q[0]) ? x : -1)).filter(x => x >= 0);
+      const body = (t.rows || []).map(r => t.cols.map((q, x) => {
+        const v = r[x];
+        if (typeof v === 'number') return v;
+        const s = cellText(v).slice(0, 32767);
+        return plain.includes(x) && /^[1-9]\d{0,14}$/.test(s) ? Number(s) : s; // always text or number, never a formula
+      }));
+      const above = top.map(l => [l]);
+      if (!body.length && t.empty) above.push([cellText(t.empty)]); // above the header, so it is not filtered as data
+      const cols = t.cols.map(q => Math.min(70, Math.max(11, Math.round(q[1] / 4.5))));
+      cols[0] = Math.max(cols[0], Math.min(80, Math.max(...above.map(l => l[0].length)) + 4)); // room for the lines
+      return { name, cols, rows: [...above, t.cols.map(q => cellText(q[0])), ...body], head: above.length, bold: [0], plain };
+    });
+  }
+
+  function paintList(doc) {
+    const AR = /[\u0600-\u06ff]/;
+    const Z = 8.6, LH = 11.4, P = 4, TW = PW - 2 * MG, BOTTOM = PH - MG;
+    const pages = [];
+    let c = null, x = null, y = 0;
+    const font = (w, z) => { x.font = `${w} ${z}px "IBM Plex Sans","IBM Plex Sans Arabic",Arial,sans-serif`; };
+    const finish = () => {
+      if (!c) return;
+      const bin = atob(c.toDataURL('image/jpeg', .9).split(',')[1]);
+      const u = new Uint8Array(bin.length);
+      for (let j = 0; j < bin.length; j++) u[j] = bin.charCodeAt(j);
+      pages.push({ w: c.width, h: c.height, u });
+      c.width = c.height = 0;
+      c = null;
+    };
+    const newPage = () => {
+      finish();
+      c = document.createElement('canvas');
+      c.width = PW * K; c.height = PH * K;
+      x = c.getContext('2d');
+      x.scale(K, K);
+      x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH);
+      y = MG;
+    };
+    // Lines that fit the width, each with the direction of its paragraph; the font must already be set
+    const wrap = (t, w) => {
+      const out = [];
+      for (const part of cellText(t).split('\n')) {
+        const rtl = AR.test(part) && !/^[^a-z\u0600-\u06ff]*[a-z]/i.test(part);
+        let l = '';
+        for (let word of part.split(' ')) {
+          const n = l ? l + ' ' + word : word;
+          if (x.measureText(n).width <= w) { l = n; continue; }
+          if (l) out.push({ s: l, rtl });
+          while (word.length > 1 && x.measureText(word).width > w) { // a word wider than the column
+            let i = word.length - 1;
+            while (i > 1 && x.measureText(word.slice(0, i)).width > w) i--;
+            out.push({ s: word.slice(0, i), rtl });
+            word = word.slice(i);
+          }
+          l = word;
+        }
+        out.push({ s: l, rtl });
+      }
+      return out;
+    };
+    const draw = (line, X, Y, w, col) => {
+      x.direction = line.rtl ? 'rtl' : 'ltr';
+      x.textAlign = line.rtl ? 'right' : 'left';
+      x.fillStyle = col;
+      x.fillText(line.s, line.rtl ? X + w : X, Y);
+    };
+    const para = (t, z, weight, col) => {
+      font(weight, z);
+      for (const line of wrap(t, TW)) {
+        if (y + z * 1.35 > BOTTOM) { newPage(); font(weight, z); }
+        y += z * 1.35;
+        draw(line, MG, y, TW, col);
+      }
+    };
+
+    newPage();
+    para(doc.title, 18, 700, '#103c4c');
+    y += 4;
+    for (const l of doc.lines || []) para(l, 10, 400, '#4d646e');
+
+    // The map as it is on the screen, on page 1: its legend and caption under it; the tables start on the next page
+    const pic = doc.picture;
+    if (pic && pic.canvas && pic.canvas.width > 0 && pic.canvas.height > 0) {
+      font(400, 9);
+      const items = [];
+      let lx = 0, ly = 0;
+      for (const [role, label] of pic.legend || []) {
+        const s = cellText(label).replace(/\n/g, ' '), w = x.measureText(s).width + 30;
+        if (lx && lx + w > TW) { lx = 0; ly += 15; }
+        items.push({ role, s, x: lx, y: ly, w });
+        lx += w;
+      }
+      const legendH = items.length ? ly + 15 : 0;
+      const caption = pic.caption ? wrap(pic.caption, TW) : [];
+      const under = legendH + caption.length * 12 + 6;
+      if (BOTTOM - y - 8 - under < 200) newPage(); // very long lines above: the map gets its own page
+      y += 8;
+      const cw = pic.canvas.width, ch = pic.canvas.height;
+      const z = Math.max(0, Math.min(TW / cw, (BOTTOM - y - under) / ch));
+      const w = cw * z, h = ch * z, X = MG + (TW - w) / 2;
+      x.imageSmoothingEnabled = true;
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(pic.canvas, X, y, w, h);
+      x.strokeStyle = '#b3bfc0'; x.lineWidth = .8;
+      x.strokeRect(X, y, w, h);
+      y += h + 6;
+      const CM = window.ClusterMap;
+      font(400, 9);
+      for (const it of items) {
+        if (CM && CM.drawSymbol) CM.drawSymbol(x, it.role, MG + it.x + 6, y + it.y + 7, 4);
+        font(400, 9);
+        const rtl = AR.test(it.s) && !/[a-z]/i.test(it.s);
+        draw({ s: it.s, rtl }, MG + it.x + 15, y + it.y + 10.5, it.w - 30, COL.ink);
+      }
+      y += legendH;
+      font(400, 9);
+      for (const line of caption) { y += 12; draw(line, MG, y, TW, '#4d646e'); }
+      if ((doc.tables || []).length) newPage();
+    }
+
+    for (const t of doc.tables || []) {
+      const total = t.cols.reduce((a, q) => a + q[1], 0);
+      const W = t.cols.map(q => q[1] * TW / total);
+      const cellsOf = r => { font(400, Z); return t.cols.map((q, i) => wrap(r[i], W[i] - 2 * P)); };
+      const tallest = cells => Math.max(1, ...cells.map(l => l.length));
+      font(600, Z);
+      const hl = t.cols.map((q, i) => wrap(q[0], W[i] - 2 * P));
+      const HH = Math.max(17, tallest(hl) * 11 + 6);
+      const header = () => {
+        x.fillStyle = '#103c4c';
+        x.fillRect(MG, y, TW, HH);
+        font(600, Z);
+        let X = MG;
+        hl.forEach((lines, i) => { lines.forEach((line, j) => draw(line, X + P, y + 11.8 + j * 11, W[i] - 2 * P, '#fff')); X += W[i]; });
+        y += HH;
+      };
+      const room = BOTTOM - MG - HH;                      // height for rows on a fresh page
+      const HEAD = 34;                                     // the space the heading takes
+      const rows = t.rows || [];
+      // the heading stays with the header and the first row
+      const first = rows.length ? Math.min(tallest(cellsOf(rows[0])) * LH + 2 * P, room - HEAD) : 0;
+      if (y + HEAD + (rows.length ? HH + first : 24) > BOTTOM) newPage();
+      y += 10;
+      para(t.name, 13, 700, '#103c4c');
+      y += 6;
+      if (!rows.length) { y += 2; para(t.empty || 'Nothing to show', 10, 400, '#4d646e'); continue; }
+      header();
+      let fresh = true;                                    // no row yet under this header
+      for (const r of rows) {
+        const cells = cellsOf(r);
+        const n = tallest(cells);
+        let from = 0;
+        while (from < n) {
+          let fit = Math.floor((BOTTOM - y - 2 * P) / LH);
+          // a row is kept whole; only one that is taller than a page goes on to the next page
+          if (n - from > fit && (fit < 1 || (!fresh && (n * LH + 2 * P <= room || fit < 3)))) { newPage(); header(); fresh = true; continue; }
+          fit = Math.max(1, fit);
+          const take = Math.min(fit, n - from);
+          font(400, Z);
+          let X = MG;
+          cells.forEach((lines, i) => {
+            lines.slice(from, from + take).forEach((line, j) => draw(line, X + P, y + P + 7.6 + j * LH, W[i] - 2 * P, COL.ink));
+            X += W[i];
+          });
+          y += take * LH + 2 * P;
+          from += take;
+          fresh = false;
+          if (from < n) { newPage(); header(); fresh = true; }
+        }
+        x.strokeStyle = '#cfdadf'; x.lineWidth = .6;
+        x.beginPath(); x.moveTo(MG, y); x.lineTo(PW - MG, y); x.stroke();
+      }
+      y += 6;
+    }
+    finish();
+    return pages;
+  }
+
+  function list(kind, doc) {
+    if (kind === 'xlsx') return xlsx(listSheets(doc));
+    if (kind !== 'pdf') throw new Error('Unknown kind of file: ' + kind);
+    const ascii = cellText(doc.title).replace(/[^\x20-\x7e]/g, ' ').trim() || 'List';
+    return encodePdf(paintList(doc), { title: ascii, status: 'Activated plans only' });
+  }
+
   return {
+    list,
     xlsx(plan, ctx) { return xlsx(sheets(plan, ctx)); },
     pdf(plan, ctx) { const m = model(plan, ctx); return encodePdf(paint(plan, ctx, m, false), m); },
     // the page canvases, for checking the layout only
